@@ -16,8 +16,8 @@ android {
         applicationId = "dev.rafaelpalvador.protonphotosclone"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.4.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
@@ -109,6 +109,8 @@ dependencies {
     implementation("me.proton.core:account-manager-presentation-compose:$protonCore")
     implementation("me.proton.core:crypto:$protonCore")
     implementation("me.proton.core:crypto-android:$protonCore")
+    // Biblioteca nativa OpenPGP usada pelo crypto-android (não vem transitiva).
+    implementation("me.proton.crypto:android-golib:2.8.2")
     implementation("me.proton.core:key:$protonCore")
     implementation("me.proton.core:key-domain:$protonCore")
     implementation("me.proton.core:network:$protonCore")
@@ -152,6 +154,12 @@ dependencies {
     implementation("me.proton.core:pass-validator-dagger:$protonCore")
     implementation("me.proton.core:notification-dagger:$protonCore")
     implementation("me.proton.core:util-android-dagger:$protonCore")
+    implementation("me.proton.core:account-dagger:$protonCore")
+    implementation("me.proton.core:crypto-dagger:$protonCore")
+    implementation("me.proton.core:device-migration-dagger:$protonCore")
+    implementation("me.proton.core:crypto-validator-dagger:$protonCore")
+    implementation("me.proton.core:user-dagger:$protonCore")
+    implementation("me.proton.core:auth-fido-dagger:$protonCore")
 
     // Rede Drive/Fotos
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
