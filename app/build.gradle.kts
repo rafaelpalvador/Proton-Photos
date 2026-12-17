@@ -34,14 +34,14 @@ android {
         // unofficial third-party client, not built or endorsed by Proton AG. Using a
         // me.proton.* applicationId would imply association the project doesn't have.
         // The Kotlin/Java package namespace is eu.akoos.photos to match the applicationId.
-        applicationId = "eu.akoos.photos"
+        applicationId = "dev.rafaelpalvador.photos"
         minSdk = 26
         targetSdk = 35
         // versionCode bumped per release tag — keep monotonically increasing.
         // versionName mirrors the GitHub release tag (e.g. v2.0.0 → "2.0.0") so the About
         // screen and the published APK report the same version the user downloaded.
-        versionCode = 288
-        versionName = "2.6.0"
+        versionCode = 289
+        versionName = "2.6.0-rafa.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -62,11 +62,24 @@ android {
             useLegacyPackaging = true
         }
         resources {
+            // KMP libraries ship duplicate metadata/linkdata that mergeReleaseJavaResource
+            // rejects and that the official release APK does not contain.
             excludes += "META-INF/kotlin-project-structure-metadata.json"
-            pickFirsts += "commonMain/**"
-            pickFirsts += "nonJvmMain/**"
-            pickFirsts += "**/default/**"
-            pickFirsts += "META-INF/kotlin-project-structure-metadata.json"
+            excludes += "commonMain/**"
+            excludes += "nonJvmMain/**"
+            excludes += "nativeMain/**"
+            excludes += "nativeCommonMain/**"
+            excludes += "zlibMain/**"
+            excludes += "jsWasmMain/**"
+            excludes += "hashFunctions/**"
+            excludes += "pthreadMain/**"
+            excludes += "pthreadAndroidMain/**"
+            excludes += "linuxMain/**"
+            excludes += "linuxMain-cinterop/**"
+            excludes += "nonAppleMain/**"
+            excludes += "nonJsMain/**"
+            excludes += "unixMain/**"
+            excludes += "systemFileSystemMain/**"
         }
     }
 
