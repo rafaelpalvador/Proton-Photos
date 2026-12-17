@@ -40,8 +40,8 @@ android {
         // versionCode bumped per release tag — keep monotonically increasing.
         // versionName mirrors the GitHub release tag (e.g. v2.0.0 → "2.0.0") so the About
         // screen and the published APK report the same version the user downloaded.
-        versionCode = 289
-        versionName = "2.6.0-rafa.1"
+        versionCode = 290
+        versionName = "2.6.0-rafa.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -164,8 +164,20 @@ android {
         aidl = true
     }
 
-    // The device tests build databases at the versions earlier releases shipped from the exported schemas.
     sourceSets {
+        // This branch was published over the old ProtonPhotosClone tree and the
+        // snapshot push could not delete its files, so 35 leftover Kotlin files
+        // still sit under src/main/java/dev/rafaelpalvador/protonphotosclone/.
+        // They import that app's R/BuildConfig (which do not exist under the
+        // eu.akoos.photos namespace) and declare a second @HiltAndroidApp, which
+        // broke :app:assembleRelease on GitHub Actions. Upstream sources live
+        // only in src/main/kotlin and there are no .java files, so pin the main
+        // source directories to exactly that and ignore src/main/java entirely.
+        getByName("main") {
+            java.setSrcDirs(emptyList<String>())
+            kotlin.setSrcDirs(listOf("src/main/kotlin"))
+        }
+        // The device tests build databases at the versions earlier releases shipped from the exported schemas.
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
     }
 
