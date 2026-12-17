@@ -2,63 +2,572 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- The Drive SDK declares minSdk 29; the app stays minSdk 26. SdkGate keeps every SDK
+         call to Android 10+ at runtime, so its native code never runs below API 29. -->
+    <uses-sdk tools:overrideLibrary="me.proton.drive.sdk" />
+
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <!-- Android 13+ : leitura granular de mídia -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
-    <!-- Android 14+ : acesso parcial selecionado pelo usuário -->
-    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
-    <!-- Android 12 e anteriores -->
-    <uses-permission
-        android:name="android.permission.READ_EXTERNAL_STORAGE"
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!-- Android 9 and older need it for every write to shared storage. Requested together with the
+         read permission (same group, one dialog), never from Android 10 on. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+    <!-- Lets the map view read un-redacted EXIF GPS from on-device photos (Android 10+). -->
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
+    <uses-permission android:name="android.permission.MANAGE_MEDIA" />
+    <!-- Optional, opt-in: lets "mirror to local files" wipe metadata / rename the on-device
+         original in place where the OS refuses a silent MediaStore write even with MANAGE_MEDIA
+         granted. Requested only when the user turns that toggle on. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!--
+        FOREGROUND_SERVICE + FOREGROUND_SERVICE_DATA_SYNC are required by AlbumDownloadWorker
+        so the album-download Worker can call setForeground() and keep running once the
+        user navigates away from the album screen or backgrounds the app. The
+        foregroundServiceType="dataSync" attribute on the WorkManager service entry below
+        is the Android-12+ counterpart to FOREGROUND_SERVICE_DATA_SYNC.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!--
+        Opt-in screenshot quick-actions overlay (ScreenshotOverlayService), enabled from Settings.
+        SYSTEM_ALERT_WINDOW backs the floating action bar drawn over other apps; the SPECIAL_USE
+        foreground type keeps the MediaStore-observer process alive while the feature is on.
+    -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!--
+        POST_NOTIFICATIONS is required on Android 13+ to show the download-progress
+        notification. Already requested at runtime alongside media permissions.
+    -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+        RECEIVE_BOOT_COMPLETED lets BootCompletedReceiver re-arm the OS content-URI
+        trigger and restart BackgroundSyncService after a device reboot, so users who
+        reboot and never re-open the app still back up the next camera capture
+        automatically.
+    -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!--
+        Android 12+ counterpart to REQUEST_INSTALL_PACKAGES: lets the app's own
+        PackageInstaller session ask for USER_ACTION_NOT_REQUIRED, so an in-app update
+        applies without the system confirmation screen. Only ever used for a self-update.
+    -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
-        android:name=".ProtonPhotosApplication"
-        android:allowBackup="true"
+        android:name=".App"
+        android:allowBackup="false"
+        android:hasFragileUserData="true"
+        android:enableOnBackInvokedCallback="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:fullBackupContent="@xml/backup_rules"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.ProtonPhotosClone"
-        tools:replace="android:theme"
-        tools:targetApi="35">
+        android:theme="@style/Theme.ProtonPhotos"
+        android:localeConfig="@xml/locale_config"
+        android:allowNativeHeapPointerTagging="false"
+        android:extractNativeLibs="true"
+        android:largeHeap="true"
+        tools:replace="android:theme">
 
         <activity
-            android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:name=".MainHostActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|locale|layoutDirection"
             android:windowSoftInputMode="adjustResize">
+            <!--
+                The real main screen. It carries no LAUNCHER entry and is never disabled: the home-screen
+                icon is whichever of the launcher aliases below is enabled, and the widget, the EDIT, VIEW
+                and review filters and the gallery filter all stay on this class, whatever icon is chosen.
+            -->
+            <!--
+                Surfaces the app in Android's "Open with" / "Edit with" choosers when
+                another app shares an image or video via ACTION_EDIT or ACTION_VIEW.
+                MIME types cover the common photo and video formats the editor handles.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.EDIT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/jpeg" />
+                <data android:mimeType="image/png" />
+                <data android:mimeType="image/webp" />
+                <data android:mimeType="image/heic" />
+                <data android:mimeType="image/heif" />
+                <data android:mimeType="image/gif" />
+                <data android:mimeType="image/bmp" />
+                <data android:mimeType="image/jxl" />
+                <data android:mimeType="video/mp4" />
+                <data android:mimeType="video/x-m4v" />
+                <data android:mimeType="video/quicktime" />
+                <data android:mimeType="video/x-matroska" />
+                <data android:mimeType="video/webm" />
+                <data android:mimeType="video/3gpp" />
+                <data android:mimeType="video/3gpp2" />
+            </intent-filter>
+            <!--
+                ACTION_VIEW for local image/video URIs so the app appears in another app's
+                "Open with" chooser. Only the content:// scheme is accepted: a cross-app file://
+                URI is refused so a caller cannot aim the app at its own private storage, and the
+                parser enforces the same rule. The scheme is stated explicitly because ACTION_VIEW
+                with a data type and no scheme trips the AppLinkUrlError lint, which treats a bare
+                VIEW filter as an incomplete web link. No BROWSABLE / http(s) here: this is not a
+                web link or App Link, only local media handed over by another app.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <!--
+                A camera's "review the shot I just took" (its thumbnail), sent to the default gallery.
+                Handled like VIEW: a content:// photo or video opens in the viewer, anything else
+                opens the gallery. The three filters match a review with a URI and a type, with a
+                type only, and with neither. The type-only filter also matches a file:// URI with a
+                type, which the parser refuses. The lock-screen camera's REVIEW_SECURE is left out
+                on purpose, so the app never opens over the lock screen.
+            -->
+            <intent-filter>
+                <action android:name="android.provider.action.REVIEW" />
+                <action android:name="com.android.camera.action.REVIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.provider.action.REVIEW" />
+                <action android:name="com.android.camera.action.REVIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.provider.action.REVIEW" />
+                <action android:name="com.android.camera.action.REVIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!--
+                Registers the app as a gallery so a camera or system "open gallery"
+                action (ACTION_MAIN + CATEGORY_APP_GALLERY) can target it. The launch
+                behaves like a normal app start, so no extra handling is needed.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.APP_GALLERY" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            The launcher entries, one per selectable icon (Settings, Appearance, App icon). Exactly one
+            is enabled at a time: the default one ships enabled and keeps the component name the home
+            screen already stores, the others ship disabled and are switched from Settings. They all
+            point at the same real screen, so the app lock and every other behaviour are shared.
+        -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:targetActivity=".MainHostActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
-        <!-- Telas de login/2FA/senha da caixa do Proton Core, com o nosso tema escuro -->
+        <activity-alias
+            android:name=".IconClock"
+            android:targetActivity=".MainHostActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_clock"
+            android:roundIcon="@mipmap/ic_launcher_clock"
+            android:label="@string/app_icon_label_clock">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconCalculator"
+            android:targetActivity=".MainHostActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_calculator"
+            android:roundIcon="@mipmap/ic_launcher_calculator"
+            android:label="@string/app_icon_label_calculator">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconNotes"
+            android:targetActivity=".MainHostActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_notes"
+            android:roundIcon="@mipmap/ic_launcher_notes"
+            android:label="@string/app_icon_label_notes">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconBlack"
+            android:targetActivity=".MainHostActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_black"
+            android:roundIcon="@mipmap/ic_launcher_black"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconWhite"
+            android:targetActivity=".MainHostActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_white"
+            android:roundIcon="@mipmap/ic_launcher_white"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconSilver"
+            android:targetActivity=".MainHostActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_silver"
+            android:roundIcon="@mipmap/ic_launcher_silver"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconForest"
+            android:targetActivity=".MainHostActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_forest"
+            android:roundIcon="@mipmap/ic_launcher_forest"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconSunset"
+            android:targetActivity=".MainHostActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_sunset"
+            android:roundIcon="@mipmap/ic_launcher_sunset"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconSea"
+            android:targetActivity=".MainHostActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_sea"
+            android:roundIcon="@mipmap/ic_launcher_sea"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconSepia"
+            android:targetActivity=".MainHostActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_sepia"
+            android:roundIcon="@mipmap/ic_launcher_sepia"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconLavender"
+            android:targetActivity=".MainHostActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_lavender"
+            android:roundIcon="@mipmap/ic_launcher_lavender"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconRose"
+            android:targetActivity=".MainHostActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_rose"
+            android:roundIcon="@mipmap/ic_launcher_rose"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconMint"
+            android:targetActivity=".MainHostActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_mint"
+            android:roundIcon="@mipmap/ic_launcher_mint"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconGold"
+            android:targetActivity=".MainHostActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_gold"
+            android:roundIcon="@mipmap/ic_launcher_gold"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconRuby"
+            android:targetActivity=".MainHostActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_ruby"
+            android:roundIcon="@mipmap/ic_launcher_ruby"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconSanta"
+            android:targetActivity=".MainHostActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_santa"
+            android:roundIcon="@mipmap/ic_launcher_santa"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Dark theme override for ProtonCore auth screens -->
         <activity
             android:name="me.proton.core.auth.presentation.ui.LoginActivity"
-            android:theme="@style/Theme.ProtonPhotosClone.Auth"
+            android:theme="@style/Theme.ProtonPhotos.Auth"
+            tools:replace="android:theme" />
+        <activity
+            android:name="me.proton.core.auth.presentation.ui.LoginTwoStepActivity"
+            android:theme="@style/Theme.ProtonPhotos.Auth"
             tools:replace="android:theme" />
         <activity
             android:name="me.proton.core.auth.presentation.ui.SecondFactorActivity"
-            android:theme="@style/Theme.ProtonPhotosClone.Auth"
-            tools:replace="android:theme" />
-        <activity
-            android:name="me.proton.core.auth.presentation.ui.TwoPassModeActivity"
-            android:theme="@style/Theme.ProtonPhotosClone.Auth"
+            android:theme="@style/Theme.ProtonPhotos.Auth"
             tools:replace="android:theme" />
         <activity
             android:name="me.proton.core.auth.presentation.ui.AddAccountActivity"
-            android:theme="@style/Theme.ProtonPhotosClone.Auth"
+            android:theme="@style/Theme.ProtonPhotos.Auth"
+            tools:replace="android:theme" />
+        <activity
+            android:name="me.proton.core.auth.presentation.ui.TwoPassModeActivity"
+            android:theme="@style/Theme.ProtonPhotos.Auth"
             tools:replace="android:theme" />
 
-        <!-- WorkManager com Hilt: desliga o inicializador padrao -->
+        <!--
+            Re-arms the SyncWorker MediaStore content-URI trigger after device reboot, so
+            users who reboot and never re-open the app still get auto-upload within seconds
+            of the next camera capture. Periodic SyncWorker is persisted across reboots by
+            WorkManager itself; only the OneTime content-trigger request needs explicit
+            re-enqueueing. Receiver lives under .service alongside BackgroundSyncService
+            since it also kick-starts that long-running service after boot.
+        -->
+        <receiver
+            android:name=".service.BootCompletedReceiver"
+            android:exported="true"
+            android:enabled="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!--
+            Backs the backup notification's "Stop" action. Requests a cooperative stop of the
+            current upload batch (the in-transit photo finishes, queued items are not started)
+            instead of WorkManager-cancelling the running worker, which would cancel an in-flight
+            native PGP call and crash the process. Not exported: only our own PendingIntent fires it.
+        -->
+        <receiver
+            android:name=".worker.CloudCompressCancelReceiver"
+            android:exported="false"
+            android:enabled="true">
+            <intent-filter>
+                <action android:name="eu.akoos.photos.action.CANCEL_CLOUD_COMPRESS" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".worker.MetadataEditCancelReceiver"
+            android:exported="false"
+            android:enabled="true">
+            <intent-filter>
+                <action android:name="eu.akoos.photos.action.CANCEL_METADATA_EDIT" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".worker.StopUploadReceiver"
+            android:exported="false"
+            android:enabled="true">
+            <intent-filter>
+                <action android:name="eu.akoos.photos.action.STOP_UPLOAD" />
+            </intent-filter>
+        </receiver>
+
+        <!--
+            Status callback of the in-app update's PackageInstaller session. Not exported and
+            carries no intent-filter: the system reaches it only through the explicit
+            PendingIntent the session was committed with.
+        -->
+        <receiver
+            android:name=".data.updater.InstallStatusReceiver"
+            android:exported="false"
+            android:enabled="true" />
+
+        <!-- ── Photo Widget ──────────────────────────────────────────────── -->
+        <receiver
+            android:name=".widget.PhotoWidgetReceiver"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/photo_widget_info" />
+        </receiver>
+
+        <activity
+            android:name=".widget.PhotoWidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.ProtonPhotos">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            "Back up to Drive" in the share sheet, for one photo or video or many. It shows no screen:
+            the shared items join the explicit back-up queue and a toast says what happened.
+        -->
+        <activity
+            android:name=".presentation.share.ShareBackupActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:label="@string/share_backup_label"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            Lets other apps pick a photo from here (GET_CONTENT / PICK). The main screen answers it
+            with the album picker. The alias ships disabled and is turned on from Settings, so until
+            the user opts in the system never lists the app as a place to pick from.
+        -->
+        <activity-alias
+            android:name=".PickPhotoEntry"
+            android:targetActivity=".MainHostActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.GET_CONTENT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.OPENABLE" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.PICK" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="vnd.android.cursor.dir/image" />
+                <data android:mimeType="vnd.android.cursor.dir/video" />
+            </intent-filter>
+        </activity-alias>
+
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"
@@ -68,17 +577,117 @@
                 android:name="androidx.work.WorkManagerInitializer"
                 android:value="androidx.startup"
                 tools:node="remove" />
-            <!-- Pagamentos desligados neste cliente: os inicializadores de
-                 compras do Proton Core nao precisam rodar na abertura
-                 (um deles puxava WorkManager antes de Application.onCreate). -->
-            <meta-data
-                android:name="me.proton.core.plan.presentation.PurchaseHandlerInitializer"
-                android:value="androidx.startup"
-                tools:node="remove" />
-            <meta-data
-                android:name="me.proton.core.plan.presentation.UnredeemedPurchaseInitializer"
-                android:value="androidx.startup"
-                tools:node="remove" />
         </provider>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updater.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_provider_paths" />
+        </provider>
+
+        <!--
+            Dedicated FileProvider for the share sheet. Neither photo it serves has a MediaStore
+            URI: a cloud-only one is decrypted to cacheDir/fullres/, and a vaulted one is the
+            app-private file itself, so those two subfolders are exposed here. The provider is not
+            exported, so each is only ever reachable through the single read grant a share attaches
+            to the one URI it sends. Kept separate from the updater provider above so each authority
+            advertises the minimal set of paths it actually needs.
+        -->
+        <provider
+            android:name=".util.ShareFileProvider"
+            android:authorities="${applicationId}.share.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
+        </provider>
+
+        <!-- Hidden photos, decrypted on read for the app's own readers and for an app a share grants. -->
+        <provider
+            android:name=".data.localcrypto.VaultReadProvider"
+            android:authorities="${applicationId}.vaultread"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!--
+            WorkManager's SystemForegroundService entry — needs explicit
+            foregroundServiceType="dataSync" on Android 14+ for any worker that calls
+            setForeground(). Without this the system kills the worker on Android 14+ as
+            soon as it tries to promote itself.
+        -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
+        <!-- Idle ContentObserver foreground service. Holds NO wakelock and does no CPU
+             work itself — exists solely to keep the app process alive on Samsung One UI
+             so the in-service MediaStore observer can kick SyncWorker the moment a new
+             photo appears, even after the user has swiped the app from Recents. LOW
+             channel importance so the notification stays out of the way. -->
+        <service
+            android:name=".service.BackgroundSyncService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Initial face-indexing foreground host. Keeps the process alive so the one-time People
+             face-grouping walk runs to completion after the user swipes the app from Recents. LOW
+             channel importance; the walk still parks on the shared device-health policy. -->
+        <service
+            android:name=".service.FaceIndexingService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Initial semantic-search indexing foreground host. Keeps the process alive so the one-time
+             CLIP embedding walk runs to completion after the user swipes the app from Recents. LOW
+             channel importance; the walk still parks on the shared device-health policy and model gate. -->
+        <service
+            android:name=".service.SemanticIndexingService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Common on-device model-download host. Keeps the opt-in model downloads (face grouping, text
+             recognition, photo search) running after the user leaves settings, with a progress
+             notification; one download at a time. LOW channel importance. -->
+        <service
+            android:name=".service.ModelDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- GIF export foreground host. Runs the maker's encode and optional cloud upload to completion after
+             the screen pops and the app is backgrounded or swiped from Recents; dataSync covers the encode and
+             the upload. LOW channel importance, torn down when the export finishes. -->
+        <service
+            android:name=".service.GifExportService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Opt-in screenshot quick-actions overlay, enabled from Settings. The specialUse foreground
+             type needs a declared subtype on Android 14+; the property is harmless on older releases. -->
+        <service
+            android:name=".service.ScreenshotOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="screenshot_overlay" />
+        </service>
+
+        <!-- Drive thumbnail decryption isolated into its own process. The native
+             OpenPGP runtime can abort its host process under Android-16 GC when
+             ProtonCore's key-unlock crypto races the bulk thumbnail decrypts; running
+             those decrypts here keeps a residual SIGABRT off the main UI process. The
+             client falls back to in-process decrypt if this service can't bind. -->
+        <service
+            android:name=".crypto.CryptoService"
+            android:process=":crypto"
+            android:exported="false" />
+
     </application>
+
 </manifest>
