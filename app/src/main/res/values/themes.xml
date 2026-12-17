@@ -1,0 +1,22 @@
+<resources>
+    <!-- Tema de janela apenas; todo o visual real vive no Compose (ui/theme). -->
+    <style name="Theme.ProtonPhotosClone" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#16141C</item>
+        <item name="android:statusBarColor">#16141C</item>
+        <item name="android:navigationBarColor">#16141C</item>
+        <item name="colorPrimary">#6D4AFF</item>
+        <item name="colorAccent">#6D4AFF</item>
+    </style>
+    <!-- Telas XML do Proton Core (login, 2FA, senha da caixa) no mesmo visual. -->
+    <style name="Theme.ProtonPhotosClone.Auth" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#16141C</item>
+        <item name="android:statusBarColor">#16141C</item>
+        <item name="android:navigationBarColor">#16141C</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#C9C4D6</item>
+        <item name="colorPrimary">#6D4AFF</item>
+        <item name="colorAccent">#6D4AFF</item>
+        <item name="colorSurface">#252230</item>
+        <item name="colorOnSurface">#FFFFFF</item>
+    </style>
+</resources>
