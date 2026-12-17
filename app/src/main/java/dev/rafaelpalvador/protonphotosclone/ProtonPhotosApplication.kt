@@ -11,10 +11,31 @@ import coil.ImageLoaderFactory
 import coil.decode.VideoFrameDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.HiltAndroidApp
+import dagger.hilt.components.SingletonComponent
 import dev.rafaelpalvador.protonphotosclone.di.AppContainer
 import dev.rafaelpalvador.protonphotosclone.worker.PhotoBackupWorker
 import javax.inject.Inject
+
+/**
+ * Acesso a fabrica de workers sem depender da injecao de campo.
+ *
+ * Os inicializadores androidx.startup do Proton Core (ex.: o de compras)
+ * rodam no InitializationProvider, ANTES de Application.onCreate(), e
+ * pedem WorkManager ao grafo do Hilt. WorkManager.getInstance() entao
+ * chama workManagerConfiguration nesta classe, mas o campo injetado
+ * workerFactory so e preenchido dentro de super.onCreate(). Ler o campo
+ * nesse momento lancava UninitializedPropertyAccessException e o app
+ * fechava antes de mostrar qualquer tela (crash da v0.4.1).
+ */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface WorkerFactoryEntryPoint {
+    fun hiltWorkerFactory(): HiltWorkerFactory
+}
 
 @HiltAndroidApp
 class ProtonPhotosApplication : Application(), ImageLoaderFactory, Configuration.Provider {
@@ -27,8 +48,21 @@ class ProtonPhotosApplication : Application(), ImageLoaderFactory, Configuration
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
-            .setWorkerFactory(workerFactory)
+            .setWorkerFactory(resolveWorkerFactory())
             .build()
+
+    /**
+     * Pode ser chamado antes de onCreate() (ver WorkerFactoryEntryPoint):
+     * nesse caso busca a fabrica direto no componente do Hilt, que ja
+     * existe desde o construtor da Application, e guarda no campo.
+     */
+    private fun resolveWorkerFactory(): HiltWorkerFactory {
+        if (::workerFactory.isInitialized) return workerFactory
+        return EntryPointAccessors
+            .fromApplication(this, WorkerFactoryEntryPoint::class.java)
+            .hiltWorkerFactory()
+            .also { workerFactory = it }
+    }
 
     override fun onCreate() {
         super.onCreate()
