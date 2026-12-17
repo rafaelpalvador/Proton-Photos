@@ -81,14 +81,14 @@ class NewsRepositoryImpl @Inject constructor(
 
     override fun observeUnreadCount(): Flow<Int> =
         context.settingsDataStore.data.map { prefs ->
-            if (prefs[SettingsKeys.NEWS_ENABLED] == false) return@map 0
+            if (prefs[SettingsKeys.NEWS_ENABLED] != true) return@map 0
             val read = prefs[SettingsKeys.NEWS_READ_IDS] ?: emptySet()
             parse(prefs[SettingsKeys.NEWS_CACHE_JSON]).items.count { it.id !in read }
         }
 
     override suspend fun snapshotUnreadIds(): Set<String> {
         val prefs = context.settingsDataStore.data.first()
-        if (prefs[SettingsKeys.NEWS_ENABLED] == false) return emptySet()
+        if (prefs[SettingsKeys.NEWS_ENABLED] != true) return emptySet()
         val read = prefs[SettingsKeys.NEWS_READ_IDS] ?: emptySet()
         return parse(prefs[SettingsKeys.NEWS_CACHE_JSON]).items
             .mapNotNull { item -> item.id.takeIf { it !in read } }
@@ -105,14 +105,14 @@ class NewsRepositoryImpl @Inject constructor(
     }
 
     override fun observeEnabled(): Flow<Boolean> =
-        context.settingsDataStore.data.map { it[SettingsKeys.NEWS_ENABLED] != false }
+        context.settingsDataStore.data.map { it[SettingsKeys.NEWS_ENABLED] == true }
 
     override suspend fun setEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { it[SettingsKeys.NEWS_ENABLED] = enabled }
     }
 
     private suspend fun newsEnabled(): Boolean =
-        context.settingsDataStore.data.first()[SettingsKeys.NEWS_ENABLED] != false
+        context.settingsDataStore.data.first()[SettingsKeys.NEWS_ENABLED] == true
 
     /** A malformed or absent cache reads as an empty feed rather than throwing into a collector. */
     private fun parse(cached: String?): NewsFeed {
