@@ -1,22 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Tema de janela apenas; todo o visual real vive no Compose (ui/theme). -->
-    <style name="Theme.ProtonPhotosClone" parent="Theme.AppCompat.NoActionBar">
-        <item name="android:windowBackground">#16141C</item>
-        <item name="android:statusBarColor">#16141C</item>
-        <item name="android:navigationBarColor">#16141C</item>
-        <item name="colorPrimary">#6D4AFF</item>
-        <item name="colorAccent">#6D4AFF</item>
+    <style name="Theme.ProtonPhotos" parent="@style/ProtonTheme">
+        <item name="colorSurface">@color/pp_bg1</item>
+        <item name="colorOnSurface">@color/pp_fg_primary</item>
+        <item name="android:colorBackground">@color/pp_bg0</item>
+        <!-- Override ProtonTheme's animated window background with a plain dark colour -->
+        <item name="android:windowBackground">@color/pp_bg0</item>
+        <item name="android:windowIsTranslucent">false</item>
     </style>
-    <!-- Telas XML do Proton Core (login, 2FA, senha da caixa) no mesmo visual. -->
-    <style name="Theme.ProtonPhotosClone.Auth" parent="Theme.AppCompat.NoActionBar">
-        <item name="android:windowBackground">#16141C</item>
-        <item name="android:statusBarColor">#16141C</item>
-        <item name="android:navigationBarColor">#16141C</item>
-        <item name="android:textColorPrimary">#FFFFFF</item>
-        <item name="android:textColorSecondary">#C9C4D6</item>
-        <item name="colorPrimary">#6D4AFF</item>
-        <item name="colorAccent">#6D4AFF</item>
-        <item name="colorSurface">#252230</item>
-        <item name="colorOnSurface">#FFFFFF</item>
+
+    <!-- Dark override for ProtonCore auth screens -->
+    <style name="Theme.ProtonPhotos.Auth" parent="@style/ProtonTheme">
+        <item name="android:windowBackground">@color/pp_bg0</item>
+        <item name="android:colorBackground">@color/pp_bg0</item>
+        <item name="colorSurface">@color/pp_bg0</item>
+        <item name="proton_background_norm">@color/pp_bg0</item>
+        <item name="proton_background_secondary">@color/pp_bg2</item>
+        <item name="proton_text_norm">@color/pp_fg_primary</item>
+        <item name="proton_text_weak">@color/pp_fg_dim</item>
+        <item name="proton_text_hint">@color/pp_fg_mute</item>
+        <item name="proton_icon_norm">@color/pp_fg_primary</item>
+        <item name="proton_icon_weak">@color/pp_fg_dim</item>
+        <item name="proton_separator_norm">@color/pp_separator</item>
+        <item name="proton_interaction_weak">@color/pp_interaction_weak</item>
+        <item name="brand_norm">@color/pp_accent</item>
+        <item name="colorPrimary">@color/pp_accent</item>
+        <item name="colorPrimaryVariant">@color/pp_accent2</item>
+        <item name="colorPrimaryDark">@color/pp_accent2</item>
+        <item name="colorOnSurface">@color/pp_fg_primary</item>
+        <item name="colorOnBackground">@color/pp_fg_primary</item>
     </style>
 </resources>
