@@ -52,7 +52,7 @@ class PhotosApiClient @Inject constructor(
     // Share-creation traffic needs the brand/model trailer (e.g. "(Android 14; Google Pixel 9)"),
     // not a bare "(Android)" — built from android.os.Build so no device is hardcoded.
     override val userAgent: String = buildString {
-        append("AkoosProtonPhotos/").append(BuildConfig.VERSION_NAME).append(" (")
+        append("AkoosProtonPhotos/").append(BuildConfig.VERSION_NAME.substringBefore('-')).append(" (")
         append("Android ").append(android.os.Build.VERSION.RELEASE).append("; ")
         append(android.os.Build.BRAND).append(' ').append(android.os.Build.MODEL)
         append(')')
