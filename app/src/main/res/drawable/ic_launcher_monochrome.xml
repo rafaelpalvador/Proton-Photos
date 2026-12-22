@@ -21,33 +21,16 @@
   ~ along with this program. If not, see <https://www.gnu.org/licenses/>.
   -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="192"
-    android:viewportHeight="192">
-  <!-- Photo frame -->
-  <path android:pathData="M52,46h72a14,14 0,0 1,14 14v64a14,14 0,0 1,-14 14h-72a14,14 0,0 1,-14 -14v-64a14,14 0,0 1,14 -14z"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="192" android:viewportHeight="192">
+  <path android:pathData="M48,42h62l34,34v64a12,12 0,0 1,-12 12h-84a12,12 0,0 1,-12 -12v-86a12,12 0,0 1,12 -12z"
       android:fillColor="#000000"/>
-  <!-- Scene inside the frame -->
-  <path android:pathData="M52,56h72a4,4 0,0 1,4 4v64a4,4 0,0 1,-4 4h-72a4,4 0,0 1,-4 -4v-64a4,4 0,0 1,4 -4z"
-      android:fillColor="#000000"/>
-  <!-- Sun -->
-  <path android:pathData="M108,66a10,10 0,1 0,0.1 0z"
-      android:fillColor="#000000"/>
-  <!-- Mountains -->
-  <path android:pathData="M48,128 L78,88 L96,112 L108,96 L128,128 Z"
-      android:fillColor="#000000"/>
-  <!-- Lock badge -->
-  <path android:pathData="M132,104a26,26 0,1 0,0.1 0z"
-      android:fillColor="#000000"
-      android:strokeColor="#000000"
-      android:strokeWidth="5"/>
-  <path android:pathData="M121,128v-6a11,11 0,0 1,22 0v6"
-      android:strokeColor="#000000"
-      android:strokeWidth="5"
-      android:fillColor="#00000000"/>
-  <path android:pathData="M118,128h28a4,4 0,0 1,4 4v14a4,4 0,0 1,-4 4h-28a4,4 0,0 1,-4 -4v-14a4,4 0,0 1,4 -4z"
-      android:fillColor="#000000"/>
-  <path android:pathData="M132,134a4,4 0,1 0,0.1 0z"
-      android:fillColor="#000000"/>
+  <path android:pathData="M48,42h62l34,34v64a12,12 0,0 1,-12 12h-40z"
+      android:fillColor="#000000" android:fillAlpha="0.45"/>
+  <path android:pathData="M110,42l34,34h-34z"
+      android:fillColor="#000000" android:fillAlpha="0.55"/>
+  <path android:pathData="M118,86a10,10 0,1 0,0.1 0z"
+      android:fillColor="#000000" android:fillAlpha="0.9"/>
+  <path android:pathData="M36,140 L74,100 L96,126 L108,112 L144,140 Z"
+      android:fillColor="#000000" android:fillAlpha="0.85"/>
 </vector>

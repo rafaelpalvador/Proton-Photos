@@ -27,5 +27,5 @@
       uses. White here left a white plate with our purple one drawn on top of it, which is where the
       nested rounded squares came from (#87).
     -->
-    <color name="ic_launcher_background">#974CEE</color>
+    <color name="ic_launcher_background">#FFFFFF</color>
 </resources>
