@@ -59,12 +59,12 @@ object GridZoom {
         6 to TimelineGrouping.Year,
         5 to TimelineGrouping.Year,
         4 to TimelineGrouping.Month,
-        3 to TimelineGrouping.Day,
+        3 to TimelineGrouping.Month,
         2 to TimelineGrouping.Day,
         1 to TimelineGrouping.Day,
     )
 
-    /** Columns per row on first launch — the 3-col day baseline. */
+    /** Columns per row on first launch — the 3-col month baseline (Rafa redesign: dense timeline, no one-photo-per-day screens). */
     const val DEFAULT_COLUMNS = 3
 
     /** Column counts offered as a fixed default. 1-col is an extreme zoom, not a sensible default. */
@@ -77,7 +77,7 @@ object GridZoom {
     /** Index of the level whose column count is [cols]; falls back to [DEFAULT_LEVEL]. */
     fun levelForColumns(cols: Int): Int = LEVELS.indexOfFirst { it.first == cols }.takeIf { it >= 0 } ?: DEFAULT_LEVEL
 
-    /** Level index that yields [DEFAULT_COLUMNS] (3-col day). */
+    /** Level index that yields [DEFAULT_COLUMNS] (3-col month). */
     val DEFAULT_LEVEL: Int get() = LEVELS.indexOfFirst { it.first == DEFAULT_COLUMNS }.takeIf { it >= 0 } ?: 2
 }
 
