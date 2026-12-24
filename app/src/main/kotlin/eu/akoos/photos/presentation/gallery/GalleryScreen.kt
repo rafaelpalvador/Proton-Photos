@@ -373,6 +373,8 @@ fun GalleryScreen(
     onOpenShared: () -> Unit = {},
     /** The Albums tab's tiles for the map, People and Offline photos. */
     onOpenMap: () -> Unit = {},
+    /** Opens one place page from the design header's places strip. */
+    onPlaceClick: (latitude: Double, longitude: Double) -> Unit = { _, _ -> },
     onOpenPeople: () -> Unit = {},
     onOpenOffline: () -> Unit = {},
     /** Opens the Timeline filter screen — reached from the Albums tab's filter button now that
@@ -1301,6 +1303,23 @@ fun GalleryScreen(
                                 onCancelThumbnail  = viewModel::cancelThumbnailDecrypt,
                                 denseGridWarningDismissed = state.denseGridWarningDismissed,
                                 onDismissDenseGridWarning = viewModel::dismissDenseGridWarning,
+                                designData = DesignHeaderData(
+                                    items = state.items,
+                                    people = state.people,
+                                    selectedPersonId = state.selectedPersonId,
+                                    isSyncing = state.isSyncing,
+                                    pendingUploads = state.pendingUploadCount,
+                                    hiddenCount = state.hiddenCloudLinkIds.size,
+                                    favoriteIds = state.favoriteIds,
+                                    thumbnailUrls = thumbnailUrls,
+                                ),
+                                onDesignSearchClick = onSearchClick,
+                                onDesignHiddenClick = onHiddenAlbumClick,
+                                onDesignPersonSelected = { id ->
+                                    peopleExpanded = id != null
+                                    viewModel.onPersonSelected(id)
+                                },
+                                onDesignPlaceClick = onPlaceClick,
                             )
                     }
                     }

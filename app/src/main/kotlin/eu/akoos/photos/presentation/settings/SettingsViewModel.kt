@@ -1131,7 +1131,7 @@ class SettingsViewModel @Inject constructor(
                     themeMode = ThemeMode.fromKey(migratedPrefs[SettingsKeys.THEME_MODE]),
                     palette = ThemePalette.fromKey(migratedPrefs[SettingsKeys.THEME_PALETTE]),
                     amoledBlack = migratedPrefs[SettingsKeys.AMOLED_BLACK] ?: false,
-                    liquidGlass = migratedPrefs[SettingsKeys.LIQUID_GLASS] ?: false,
+                    liquidGlass = migratedPrefs[SettingsKeys.LIQUID_GLASS] ?: true,
                     seasonalLogo = migratedPrefs[SettingsKeys.SEASONAL_LOGO] ?: true,
                     tintCloudWithAccent = migratedPrefs[SettingsKeys.TINT_CLOUD_WITH_ACCENT] ?: false,
                     gifAutoplayGrid = migratedPrefs[SettingsKeys.GIF_AUTOPLAY_GRID] ?: false,

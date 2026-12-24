@@ -1005,6 +1005,7 @@ fun NavGraph(
                             }
                         },
                         onOpenPeople = { navController.navigate(Screen.People.route) },
+                        onPlaceClick = { lat, lon -> navController.navigate(Screen.PlaceCity.create(lat, lon)) },
                         onOpenOffline = { navController.navigate(Screen.Offline.route) },
                         onOpenShared = { navController.navigate(Screen.Shared.route) },
                         onOpenTimelineFilter = { navController.navigate(Screen.TimelineFilter.route) },

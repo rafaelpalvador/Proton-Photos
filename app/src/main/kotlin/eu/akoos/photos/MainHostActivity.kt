@@ -547,9 +547,9 @@ class MainHostActivity : AppCompatActivity() {
             val amoledBlack by amoledFlow.collectAsState(initial = false)
 
             val liquidGlassFlow = remember {
-                settingsDataStore.data.map { it[SettingsKeys.LIQUID_GLASS] == true }
+                settingsDataStore.data.map { it[SettingsKeys.LIQUID_GLASS] ?: true }
             }
-            val liquidGlass by liquidGlassFlow.collectAsState(initial = false)
+            val liquidGlass by liquidGlassFlow.collectAsState(initial = true)
 
             val seasonalLogoFlow = remember {
                 settingsDataStore.data.map { it[SettingsKeys.SEASONAL_LOGO] != false }

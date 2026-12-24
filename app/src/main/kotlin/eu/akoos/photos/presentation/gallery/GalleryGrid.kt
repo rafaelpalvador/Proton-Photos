@@ -160,6 +160,12 @@ internal fun PhotoGrid(
     onCancelThumbnail: (linkId: String) -> Unit = {},
     denseGridWarningDismissed: Boolean = false,
     onDismissDenseGridWarning: () -> Unit = {},
+    // Design header (24/12/2026): null keeps the grid exactly as before.
+    designData: DesignHeaderData? = null,
+    onDesignSearchClick: () -> Unit = {},
+    onDesignHiddenClick: () -> Unit = {},
+    onDesignPersonSelected: (Long?) -> Unit = {},
+    onDesignPlaceClick: (latitude: Double, longitude: Double) -> Unit = { _, _ -> },
 ) {
     // "On this day" memories — items from previous years that fall on today's calendar date.
     // Independent of the active content filter so memories still surface when the user has
@@ -190,6 +196,7 @@ internal fun PhotoGrid(
     // the fixed and mosaic grids. Read through the shared helper so the value is warm on first frame
     // (no padded-to-edge flash) and every grid across the app stays in sync.
     val seamless = rememberSeamlessGrid()
+    val designPrefs = rememberDesignPrefs()
 
     // Reversed views used only when the toggle is on. Reversing the flat list flips the within-group
     // item order AND, because groupBy preserves encounter order, the group order for the inline
@@ -467,7 +474,8 @@ internal fun PhotoGrid(
     val returnLeadingSlots =
         (if (permissionState == PermissionState.Denied ||
                 permissionState == PermissionState.PermanentlyDenied) 1 else 0) +
-        (if (showOnThisDay && onThisDayByYear.isNotEmpty()) 1 else 0)
+        (if (showOnThisDay && onThisDayByYear.isNotEmpty()) 1 else 0) +
+        (if (designData != null && !isSelectionMode) 1 else 0)
     val returnGroups = remember(grouped) { grouped.map { (_, groupItems) -> groupItems } }
     val returnHasHeaders = effectiveGrouping != TimelineGrouping.None
     if (mosaicGrid) {
@@ -520,11 +528,18 @@ internal fun PhotoGrid(
             dragSelectModifier = staggeredDragSelectModifier,
             pinchModifier = pinchModifier,
             tapGuard = tapGuard,
+            designPrefs = designPrefs,
+            designData = designData,
+            onDesignSearchClick = onDesignSearchClick,
+            onDesignHiddenClick = onDesignHiddenClick,
+            onDesignPersonSelected = onDesignPersonSelected,
+            onDesignPlaceClick = onDesignPlaceClick,
         )
         return
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+    if (designPrefs.aurora) AuroraBackground(modifier = Modifier.fillMaxSize())
     LazyVerticalGrid(
         columns = GridCells.Fixed(columnCount),
         state = gridState,
@@ -572,6 +587,22 @@ internal fun PhotoGrid(
         // "On this day" memories carousel — full-width row above the photo grid. Hidden
         // entirely when there are no matching items, so first-time users / users with no
         // historical photos on today's date never see an empty placeholder.
+        if (designData != null && !isSelectionMode) {
+            item(span = { GridItemSpan(columnCount) }, key = "design_header", contentType = "header") {
+                Box(modifier = Modifier.padding(horizontal = if (seamless) 20.dp else 0.dp)) {
+                    DesignHeader(
+                        prefs = designPrefs,
+                        data = designData,
+                        onSearchClick = onDesignSearchClick,
+                        onHiddenClick = onDesignHiddenClick,
+                        onPhotoClick = onPhotoClick,
+                        onPersonSelected = onDesignPersonSelected,
+                        onPlaceClick = onDesignPlaceClick,
+                    )
+                }
+            }
+        }
+
         if (showOnThisDay && onThisDayByYear.isNotEmpty()) {
             item(span = { GridItemSpan(columnCount) }, key = "on_this_day", contentType = "header") {
                 Box(modifier = Modifier.padding(horizontal = if (seamless) 20.dp else 0.dp)) {
@@ -758,9 +789,16 @@ private fun MosaicPhotoGrid(
     dragSelectModifier: Modifier,
     pinchModifier: Modifier,
     tapGuard: MutableState<Boolean>,
+    designPrefs: DesignPrefs = DesignPrefs(),
+    designData: DesignHeaderData? = null,
+    onDesignSearchClick: () -> Unit = {},
+    onDesignHiddenClick: () -> Unit = {},
+    onDesignPersonSelected: (Long?) -> Unit = {},
+    onDesignPlaceClick: (latitude: Double, longitude: Double) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     Box(modifier = Modifier.fillMaxSize()) {
+        if (designPrefs.aurora) AuroraBackground(modifier = Modifier.fillMaxSize())
         LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Fixed(columnCount),
             state = staggeredState,
@@ -798,6 +836,22 @@ private fun MosaicPhotoGrid(
                                     onPermissionGrant()
                                 }
                             },
+                        )
+                    }
+                }
+            }
+
+            if (designData != null && !isSelectionMode) {
+                item(span = StaggeredGridItemSpan.FullLine, key = "design_header", contentType = "header") {
+                    Box(modifier = Modifier.padding(horizontal = if (seamless) 20.dp else 0.dp)) {
+                        DesignHeader(
+                            prefs = designPrefs,
+                            data = designData,
+                            onSearchClick = onDesignSearchClick,
+                            onHiddenClick = onDesignHiddenClick,
+                            onPhotoClick = onPhotoClick,
+                            onPersonSelected = onDesignPersonSelected,
+                            onPlaceClick = onDesignPlaceClick,
                         )
                     }
                 }

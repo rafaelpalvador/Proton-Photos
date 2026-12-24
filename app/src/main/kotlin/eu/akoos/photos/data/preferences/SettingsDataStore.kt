@@ -237,6 +237,29 @@ object SettingsKeys {
      *  default, and only offered on Android 12 and newer. */
     val LIQUID_GLASS = booleanPreferencesKey("liquid_glass")
 
+    // ── Design modes (Rafa redesign, 24/12/2026) ─────────────────────────────
+    // Presentation-only switches shown under Appearance > Design. Absent = the
+    // default noted per key, so an install from before these keys existed opens
+    // with the new look and can turn every piece off again.
+    /** Aurora glow behind the Photos timeline, tinted by the hour. Default on. */
+    val DESIGN_AURORA = booleanPreferencesKey("design_aurora")
+    /** Vault header cards (encrypted / backup / hidden) above the timeline. Default on. */
+    val DESIGN_VAULT_HEADER = booleanPreferencesKey("design_vault_header")
+    /** Photo-of-the-day hero above the timeline. Default on. */
+    val DESIGN_PHOTO_OF_DAY = booleanPreferencesKey("design_photo_of_day")
+    /** "Places you visited" city strip above the timeline. Default on. */
+    val DESIGN_PLACES_STRIP = booleanPreferencesKey("design_places_strip")
+    /** People as glass bubbles above the timeline. Default on. */
+    val DESIGN_PEOPLE_BUBBLES = booleanPreferencesKey("design_people_bubbles")
+    /** The vault lock breathes while a backup runs and flashes green when it ends. Default on. */
+    val DESIGN_VAULT_BREATHE = booleanPreferencesKey("design_vault_breathe")
+    /** An album tints its background with its cover's average colour. Default on. */
+    val DESIGN_ALBUM_THEME = booleanPreferencesKey("design_album_theme")
+    /** Heat calendar of the photographed year above the timeline. Default on. */
+    val DESIGN_HEAT_CALENDAR = booleanPreferencesKey("design_heat_calendar")
+    /** Frame mode entry card (fullscreen favourites slideshow). Default off: intrusive. */
+    val DESIGN_FRAME_MODE = booleanPreferencesKey("design_frame_mode")
+
     /** The festive app logo inside the app during a holiday season. Absent means on. */
     val SEASONAL_LOGO = booleanPreferencesKey("seasonal_logo")
 

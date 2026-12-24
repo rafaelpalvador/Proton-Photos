@@ -429,7 +429,18 @@ fun AlbumDetailScreen(
 
     // The grid as the selection drawer frosts it, when the frosted pills are on.
     val glass = rememberGlassBackdrop(appColors.bg0)
+    // Album theme (design mode): tint the page with the cover's average colour.
+    val albumTint = eu.akoos.photos.presentation.gallery.rememberAlbumCoverTint(coverThumbnailUrl)
     Box(modifier = Modifier.fillMaxSize().background(appColors.bg0)) {
+        if (albumTint != null) {
+            Box(
+                modifier = Modifier.fillMaxSize().background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(albumTint.copy(alpha = 0.30f), androidx.compose.ui.graphics.Color.Transparent),
+                    ),
+                ),
+            )
+        }
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { viewModel.pullRefresh() },

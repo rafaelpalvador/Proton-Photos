@@ -27,6 +27,9 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.datastore.preferences.core.edit
 import eu.akoos.photos.presentation.common.pillSurface
+import eu.akoos.photos.presentation.common.LocalLiquidGlass
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -137,7 +140,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
@@ -1426,15 +1428,62 @@ internal fun BottomDock(
         Box(
             modifier = Modifier
                 .pillSurface(PillBgOpaque, pillShape, border = PillBorder)
+                // Drag the bubble across the tabs: crossing a tab centre selects it,
+                // so the finger carries the lens the way the Marginália bar does.
+                // Taps still land on the tabs themselves.
+                .pointerInput(lastTab) {
+                    var dragX = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset -> dragX = offset.x },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            dragX += dragAmount
+                            val tab = (0..lastTab).minByOrNull { i ->
+                                kotlin.math.abs((tabX[i] + tabW[i] / 2f) - dragX)
+                            } ?: 0
+                            if (tab != selectedTab) onTabSelected(tab)
+                        },
+                    )
+                }
                 .padding(4.dp),
         ) {
             // The sliding fill, drawn behind the tab row and animated to the active tab's bounds.
             if (hlW > 0f && tabH > 0f) {
+                // Liquid-glass bubble (Marginália style): a glass lens with a bright
+                // rim that stretches a little while it travels between tabs, so the
+                // slide feels elastic instead of mechanical. Plain tint when the
+                // liquid-glass switch is off.
+                val liquid = LocalLiquidGlass.current
+                val stretch = if (liquid) 1f + 0.22f * kotlin.math.sin(frac * Math.PI).toFloat() else 1f
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(hlX.roundToInt(), 0) }
-                        .size(width = with(density) { hlW.toDp() }, height = with(density) { tabH.toDp() })
-                        .background(Accent.copy(alpha = 0.18f), RoundedCornerShape(999.dp)),
+                        .size(
+                            width = with(density) { (hlW * stretch).toDp() },
+                            height = with(density) { tabH.toDp() },
+                        )
+                        .then(
+                            if (liquid) {
+                                Modifier
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(
+                                                Color.White.copy(alpha = 0.34f),
+                                                Accent.copy(alpha = 0.30f),
+                                                Color.White.copy(alpha = 0.12f),
+                                            ),
+                                        ),
+                                        RoundedCornerShape(999.dp),
+                                    )
+                                    .border(
+                                        0.75.dp,
+                                        Color.White.copy(alpha = 0.45f),
+                                        RoundedCornerShape(999.dp),
+                                    )
+                            } else {
+                                Modifier.background(Accent.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
+                            },
+                        ),
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {

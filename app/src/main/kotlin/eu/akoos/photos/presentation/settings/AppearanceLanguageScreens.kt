@@ -155,6 +155,9 @@ fun AppearanceSettingsScreen(
                 onClick = onLandingTabClick,
             )
         }
+
+        Spacer(Modifier.height(20.dp))
+        DesignSettingsSection()
     }}
 
 /** How the photo viewer reacts to touch. Each choice of the viewer gets its own section here. */
@@ -462,5 +465,133 @@ private fun ChoiceRow(
                 )
             }
         }
+    }
+}
+
+
+/** The design modes' saved state and writes (Appearance > Design). */
+@HiltViewModel
+class DesignSettingsViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+) : ViewModel() {
+
+    data class State(
+        val liquidGlass: Boolean = true,
+        val aurora: Boolean = true,
+        val vaultHeader: Boolean = true,
+        val photoOfDay: Boolean = true,
+        val placesStrip: Boolean = true,
+        val peopleBubbles: Boolean = true,
+        val vaultBreathe: Boolean = true,
+        val albumTheme: Boolean = true,
+        val heatCalendar: Boolean = true,
+        val frameMode: Boolean = false,
+    )
+
+    val state: StateFlow<State> = context.settingsDataStore.data
+        .map {
+            State(
+                liquidGlass = it[SettingsKeys.LIQUID_GLASS] ?: true,
+                aurora = it[SettingsKeys.DESIGN_AURORA] ?: true,
+                vaultHeader = it[SettingsKeys.DESIGN_VAULT_HEADER] ?: true,
+                photoOfDay = it[SettingsKeys.DESIGN_PHOTO_OF_DAY] ?: true,
+                placesStrip = it[SettingsKeys.DESIGN_PLACES_STRIP] ?: true,
+                peopleBubbles = it[SettingsKeys.DESIGN_PEOPLE_BUBBLES] ?: true,
+                vaultBreathe = it[SettingsKeys.DESIGN_VAULT_BREATHE] ?: true,
+                albumTheme = it[SettingsKeys.DESIGN_ALBUM_THEME] ?: true,
+                heatCalendar = it[SettingsKeys.DESIGN_HEAT_CALENDAR] ?: true,
+                frameMode = it[SettingsKeys.DESIGN_FRAME_MODE] ?: false,
+            )
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), State())
+
+    fun set(key: androidx.datastore.preferences.core.Preferences.Key<Boolean>, value: Boolean) {
+        viewModelScope.launch { context.settingsDataStore.edit { it[key] = value } }
+    }
+}
+
+/**
+ * Design modes (24/12/2026): every visual piece of the redesign behind its own
+ * switch. Liquid glass also lives on the theme page; both write the same key.
+ */
+@Composable
+private fun DesignSettingsSection(
+    viewModel: DesignSettingsViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    SectionLabel(stringResource(R.string.settings_design))
+    Spacer(Modifier.height(8.dp))
+    SettingsCard {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            ToggleRow(
+                label = stringResource(R.string.settings_liquid_glass),
+                description = stringResource(R.string.settings_liquid_glass_desc),
+                checked = state.liquidGlass,
+                onCheckedChange = { viewModel.set(SettingsKeys.LIQUID_GLASS, it) },
+            )
+            RowDivider()
+        }
+        ToggleRow(
+            label = stringResource(R.string.design_aurora),
+            description = stringResource(R.string.design_aurora_desc),
+            checked = state.aurora,
+            onCheckedChange = { viewModel.set(SettingsKeys.DESIGN_AURORA, it) },
+        )
+        RowDivider()
+        ToggleRow(
+            label = stringResource(R.string.design_vault_header),
+            description = stringResource(R.string.design_vault_header_desc),
+            checked = state.vaultHeader,
+            onCheckedChange = { viewModel.set(SettingsKeys.DESIGN_VAULT_HEADER, it) },
+        )
+        RowDivider()
+        ToggleRow(
+            label = stringResource(R.string.design_photo_of_day),
+            description = stringResource(R.string.design_photo_of_day_desc),
+            checked = state.photoOfDay,
+            onCheckedChange = { viewModel.set(SettingsKeys.DESIGN_PHOTO_OF_DAY, it) },
+        )
+        RowDivider()
+        ToggleRow(
+            label = stringResource(R.string.design_places_strip),
+            description = stringResource(R.string.design_places_strip_desc),
+            checked = state.placesStrip,
+            onCheckedChange = { viewModel.set(SettingsKeys.DESIGN_PLACES_STRIP, it) },
+        )
+        RowDivider()
+        ToggleRow(
+            label = stringResource(R.string.design_people_bubbles),
+            description = stringResource(R.string.design_people_bubbles_desc),
+            checked = state.peopleBubbles,
+            onCheckedChange = { viewModel.set(SettingsKeys.DESIGN_PEOPLE_BUBBLES, it) },
+        )
+        RowDivider()
+        ToggleRow(
+            label = stringResource(R.string.design_vault_breathe),
+            description = stringResource(R.string.design_vault_breathe_desc),
+            checked = state.vaultBreathe,
+            onCheckedChange = { viewModel.set(SettingsKeys.DESIGN_VAULT_BREATHE, it) },
+        )
+        RowDivider()
+        ToggleRow(
+            label = stringResource(R.string.design_album_theme),
+            description = stringResource(R.string.design_album_theme_desc),
+            checked = state.albumTheme,
+            onCheckedChange = { viewModel.set(SettingsKeys.DESIGN_ALBUM_THEME, it) },
+        )
+        RowDivider()
+        ToggleRow(
+            label = stringResource(R.string.design_heat_calendar),
+            description = stringResource(R.string.design_heat_calendar_desc),
+            checked = state.heatCalendar,
+            onCheckedChange = { viewModel.set(SettingsKeys.DESIGN_HEAT_CALENDAR, it) },
+        )
+        RowDivider()
+        ToggleRow(
+            label = stringResource(R.string.design_frame_mode),
+            description = stringResource(R.string.design_frame_mode_desc),
+            checked = state.frameMode,
+            onCheckedChange = { viewModel.set(SettingsKeys.DESIGN_FRAME_MODE, it) },
+        )
     }
 }
