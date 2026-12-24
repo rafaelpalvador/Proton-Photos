@@ -166,6 +166,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CollectionsBookmark
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.People
+import eu.akoos.photos.presentation.memories.OnThisDayCarousel
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
@@ -336,7 +342,7 @@ internal fun galleryBackTarget(
     isSelectionMode: Boolean,
 ): Int? {
     if (isSelectionMode) return null
-    return landingTab.coerceIn(0, 2).takeIf { it != currentPage }
+    return landingTab.coerceIn(0, 3).takeIf { it != currentPage }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -386,6 +392,8 @@ fun GalleryScreen(
      *  selection (matching the Strip action), so every handed item is editable. */
     onEditMetadata: (items: List<GalleryItem>) -> Unit = {},
     onCreateCollage: (items: List<GalleryItem>) -> Unit = {},
+    /** Create tab collage: pick photos first, then open the collage with them. */
+    onOpenCollageCreate: () -> Unit = {},
     /** Hands the single selected video to the GIF maker. The action is offered only for a one-item
      *  selection that is a video with a local file, so the item always carries a readable URI. */
     onCreateGif: (video: GalleryItem) -> Unit = {},
@@ -469,7 +477,7 @@ fun GalleryScreen(
     // Two top-level tabs (Photos / Albums), hosted in a pager so they can be swiped between as well as
     // tapped. Seeded from the saved tab so a config change restores the page. Shared is a page of its
     // own, opened from the Albums tab.
-    val pagerState = rememberPagerState(initialPage = selectedTab.coerceIn(0, 1)) { 2 }
+    val pagerState = rememberPagerState(initialPage = selectedTab.coerceIn(0, 3)) { 4 }
     // Two-way sync between the pager and [selectedTab] (which drives the header rail + dock highlight).
     // Settling on a page — by swipe or by the dock's animateScrollToPage — adopts it as the active tab;
     // a tap path updates selectedTab and animates the pager below.
@@ -486,7 +494,7 @@ fun GalleryScreen(
         if (landingTabApplied) return@LaunchedEffect
         landingTabApplied = true
         val landing = context.settingsDataStore.data
-            .map { (it[SettingsKeys.LANDING_TAB] ?: 0).coerceIn(0, 1) }
+            .map { if ((it[SettingsKeys.LANDING_TAB] ?: 0).coerceIn(0, 1) == 1) 2 else 0 }
             .first()
         if (landing != selectedTab) {
             selectedTab = landing
@@ -498,7 +506,7 @@ fun GalleryScreen(
     // has to stay current, so picking another landing tab in Settings retargets back straight away
     // rather than at the next start. Initial 0 matches the seeding default.
     val landingTab by remember {
-        context.settingsDataStore.data.map { (it[SettingsKeys.LANDING_TAB] ?: 0).coerceIn(0, 1) }
+        context.settingsDataStore.data.map { if ((it[SettingsKeys.LANDING_TAB] ?: 0).coerceIn(0, 1) == 1) 2 else 0 }
     }.collectAsState(initial = 0)
     // The Albums view filter, and whether it is decided for the current stay on the Albums page (by
     // the entry effect below, or by a pick). Both are saved, so the gallery rebuilt when a pushed screen
@@ -554,7 +562,7 @@ fun GalleryScreen(
     LaunchedEffect(pagerState.currentPage, albumsFilterPrefs != null) {
         val next = nextAlbumsEntryFilterState(
             current = AlbumsEntryFilterState(albumFilter, albumFilterSettled),
-            onAlbumsPage = pagerState.currentPage == 1,
+            onAlbumsPage = pagerState.currentPage == 2,
             prefs = albumsFilterPrefs,
         )
         albumFilter = next.filter
@@ -1188,6 +1196,17 @@ fun GalleryScreen(
     val newsUnread by viewModel.newsUnread.collectAsStateWithLifecycle()
     val faceEnabled by viewModel.faceEnabled.collectAsStateWithLifecycle()
 
+    val designData = DesignHeaderData(
+        items = state.items,
+        people = state.people,
+        selectedPersonId = state.selectedPersonId,
+        isSyncing = state.isSyncing,
+        pendingUploads = state.pendingUploadCount,
+        hiddenCount = state.hiddenCloudLinkIds.size,
+        favoriteIds = state.favoriteIds,
+        thumbnailUrls = thumbnailUrls,
+    )
+    val designPrefs = rememberDesignPrefs()
     // The grid as the floating header and dock frost it, when the frosted pills are on.
     val glass = rememberGlassBackdrop(appColors.bg0)
     Box(
@@ -1303,16 +1322,7 @@ fun GalleryScreen(
                                 onCancelThumbnail  = viewModel::cancelThumbnailDecrypt,
                                 denseGridWarningDismissed = state.denseGridWarningDismissed,
                                 onDismissDenseGridWarning = viewModel::dismissDenseGridWarning,
-                                designData = DesignHeaderData(
-                                    items = state.items,
-                                    people = state.people,
-                                    selectedPersonId = state.selectedPersonId,
-                                    isSyncing = state.isSyncing,
-                                    pendingUploads = state.pendingUploadCount,
-                                    hiddenCount = state.hiddenCloudLinkIds.size,
-                                    favoriteIds = state.favoriteIds,
-                                    thumbnailUrls = thumbnailUrls,
-                                ),
+                                designData = designData,
                                 onDesignSearchClick = onSearchClick,
                                 onDesignHiddenClick = onHiddenAlbumClick,
                                 onDesignPersonSelected = { id ->
@@ -1325,7 +1335,26 @@ fun GalleryScreen(
                     }
                 }
             }
-            1 -> AlbumsScreen(
+            1 -> ForYouContent(
+                prefs = designPrefs,
+                data = designData,
+                topPadding = headerHeightDp,
+                memories = {
+                    if (state.onThisDayGroups.isNotEmpty()) {
+                        OnThisDayCarousel(
+                            yearGroups = state.onThisDayGroups,
+                            onPhotoClick = { items, idx -> onMemoryClick(items, idx, state.hiddenCloudLinkIds) },
+                        )
+                    }
+                },
+                onPhotoClick = { items, idx -> onPhotoClick(items, idx, state.hiddenCloudLinkIds) },
+                onPersonSelected = { id ->
+                    peopleExpanded = id != null
+                    viewModel.onPersonSelected(id)
+                },
+                onPlaceClick = onPlaceClick,
+            )
+            2 -> AlbumsScreen(
                 topPadding = headerHeightDp,
                 gridState = albumsGridState,
                 columns = albumColumns,
@@ -1350,6 +1379,26 @@ fun GalleryScreen(
                 createRequestSignal = albumCreateSignal,
                 displayFilter = albumFilter,
                 onSelectionModeChange = { albumsSelecting = it },
+            )
+            3 -> CreateContent(
+                prefs = designPrefs,
+                data = designData,
+                topPadding = headerHeightDp,
+                tools = listOf(
+                    CreateTool(Icons.Default.AutoAwesome, R.string.create_collage, R.string.create_collage_desc, onOpenCollageCreate),
+                    CreateTool(
+                        Icons.Default.CollectionsBookmark, R.string.create_album, R.string.create_album_desc,
+                    ) {
+                        selectedTab = 2
+                        albumCreateSignal++
+                        tabScope.launch { pagerState.animateScrollToPage(2, animationSpec = spring(dampingRatio = 0.72f, stiffness = 220f)) }
+                    },
+                    CreateTool(Icons.Default.VisibilityOff, R.string.create_hidden, R.string.create_hidden_desc, onHiddenAlbumClick),
+                    CreateTool(Icons.Default.Map, R.string.create_map, R.string.create_map_desc, onOpenMap),
+                    CreateTool(Icons.Default.CalendarMonth, R.string.create_calendar, R.string.create_calendar_desc, onCalendarClick),
+                    CreateTool(Icons.Default.People, R.string.create_people, R.string.create_people_desc, onOpenPeople),
+                    CreateTool(Icons.Default.PhotoAlbum, R.string.create_memories, R.string.create_memories_desc, onMemoriesClick),
+                ),
             )
         }
         }
@@ -1541,12 +1590,8 @@ fun GalleryScreen(
             BottomDock(
                 // The live fractional page position drives the sliding highlight, so it follows a swipe.
                 position = pagerState.currentPage + pagerState.currentPageOffsetFraction,
+                mainTabs = true,
                 onTabSelected = { tab ->
-                    // Search is the dock's third tab but its own screen, not a page of this pager.
-                    if (tab == 2) {
-                        onSearchClick()
-                        return@BottomDock
-                    }
                     // Re-tapping the active tab always returns it to the visual top (item 0). Switching
                     // to a different tab also resets to the top, unless "keep place when switching tabs"
                     // is on, in which case the target page stays where it was last scrolled. At this
@@ -1559,14 +1604,21 @@ fun GalleryScreen(
                             0 -> tabScope.launch {
                                 if (mosaicGrid) staggeredState.scrollToItem(0) else gridState.scrollToItem(0)
                             }
-                            1 -> tabScope.launch { albumsGridState.scrollToItem(0) }
+                            2 -> tabScope.launch { albumsGridState.scrollToItem(0) }
                         }
                     }
                     // Drive the pager so a tap slides to the page; the rail and dock highlight both
                     // follow pagerState.currentPage, which flips as the slide crosses the midpoint —
                     // the same point a swipe flips them, so tap and swipe stay in sync.
                     selectedTab = tab
-                    tabScope.launch { pagerState.animateScrollToPage(tab) }
+                    // Spring with a light overshoot: the bubble glides and settles
+                    // elastically (Marginália feel) instead of alternating hard.
+                    tabScope.launch {
+                        pagerState.animateScrollToPage(
+                            tab,
+                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 220f),
+                        )
+                    }
                 },
             )
             }

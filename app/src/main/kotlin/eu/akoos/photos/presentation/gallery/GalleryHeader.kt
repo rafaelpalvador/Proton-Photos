@@ -39,6 +39,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Text
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import eu.akoos.photos.R
+import eu.akoos.photos.presentation.theme.AppColors
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.akoos.photos.presentation.albums.AlbumsUiState
 import kotlinx.coroutines.flow.StateFlow
@@ -114,7 +120,19 @@ internal fun GalleryHeader(
                         labelUsage = galleryState.labelUsage,
                     )
                 }
-                1 -> {
+                1, 3 -> {
+                    // For you / Create: a plain title at prototype size, avatar stays right.
+                    Text(
+                        text = stringResource(
+                            if (selectedTab == 1) R.string.gallery_tab_for_you else R.string.gallery_tab_create,
+                        ),
+                        color = AppColors.current.fgPrimary,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f).padding(start = 4.dp),
+                    )
+                }
+                2 -> {
                     AlbumsFilterRail(
                         onNewAlbumClick = onNewAlbumClick,
                         onNewLocalFolder = onNewLocalFolder,

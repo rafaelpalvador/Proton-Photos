@@ -67,6 +67,8 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.FilterList
@@ -1402,13 +1404,16 @@ internal fun BottomDock(
     onTabSelected: (Int) -> Unit,
     // False for a picker that has no search to offer: the pill then holds Photos and Albums alone.
     searchTab: Boolean = true,
+    // Main shell (24/12/2026 reorganisation): Photos, For you, Albums, Create.
+    // Pickers keep their Photos/Albums(/Search) pill exactly as before.
+    mainTabs: Boolean = false,
 ) {
     val density = LocalDensity.current
     // Each tab's measured left offset + size (labels differ in width), so the single highlight can slide
     // to the selected one instead of the fill just snapping between tabs.
-    val tabX = remember { mutableStateListOf(0f, 0f, 0f) }
-    val tabW = remember { mutableStateListOf(0f, 0f, 0f) }
-    val lastTab = if (searchTab) 2 else 1
+    val tabX = remember { mutableStateListOf(0f, 0f, 0f, 0f) }
+    val tabW = remember { mutableStateListOf(0f, 0f, 0f, 0f) }
+    val lastTab = if (mainTabs) 3 else if (searchTab) 2 else 1
     var tabH by remember { mutableFloatStateOf(0f) }
     val selectedTab = position.roundToInt().coerceIn(0, lastTab)
     // Drive the highlight off the pager's LIVE fractional position, interpolating between the two tabs it
@@ -1454,10 +1459,10 @@ internal fun BottomDock(
                 // slide feels elastic instead of mechanical. Plain tint when the
                 // liquid-glass switch is off.
                 val liquid = LocalLiquidGlass.current
-                val stretch = if (liquid) 1f + 0.22f * kotlin.math.sin(frac * Math.PI).toFloat() else 1f
+                val stretch = if (liquid) 1f + 0.30f * kotlin.math.sin(frac * Math.PI).toFloat() else 1f
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(hlX.roundToInt(), 0) }
+                        .offset { IntOffset((hlX - hlW * (stretch - 1f) / 2f).roundToInt(), 0) }
                         .size(
                             width = with(density) { (hlW * stretch).toDp() },
                             height = with(density) { tabH.toDp() },
@@ -1487,12 +1492,19 @@ internal fun BottomDock(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            DockTab(Icons.Default.Photo, stringResource(R.string.gallery_tab_photos), selectedTab == 0, { onTabSelected(0) }) { x, w, h -> tabX[0] = x; tabW[0] = w; tabH = h }
-            DockTab(Icons.Default.Collections, stringResource(R.string.gallery_tab_albums), selectedTab == 1, { onTabSelected(1) }) { x, w, h -> tabX[1] = x; tabW[1] = w; tabH = h }
-            // Search is the third tab of the pill. The pager has no page for it, so a surface that opens
-            // search as its own screen never lights it; one that has a page for it does.
-            if (searchTab) {
-                DockTab(Icons.Default.Search, stringResource(R.string.search_title), selectedTab == 2, { onTabSelected(2) }) { x, w, h -> tabX[2] = x; tabW[2] = w; tabH = h }
+            if (mainTabs) {
+                // Four destinations sized for a 360dp phone: compact padding in
+                // DockTab keeps every label whole, nothing clipped at the edges.
+                DockTab(Icons.Default.Photo, stringResource(R.string.gallery_tab_photos), selectedTab == 0, { onTabSelected(0) }, compact = true) { x, w, h -> tabX[0] = x; tabW[0] = w; tabH = h }
+                DockTab(Icons.Default.AutoAwesome, stringResource(R.string.gallery_tab_for_you), selectedTab == 1, { onTabSelected(1) }, compact = true) { x, w, h -> tabX[1] = x; tabW[1] = w; tabH = h }
+                DockTab(Icons.Default.Collections, stringResource(R.string.gallery_tab_albums), selectedTab == 2, { onTabSelected(2) }, compact = true) { x, w, h -> tabX[2] = x; tabW[2] = w; tabH = h }
+                DockTab(Icons.Default.AddCircle, stringResource(R.string.gallery_tab_create), selectedTab == 3, { onTabSelected(3) }, compact = true) { x, w, h -> tabX[3] = x; tabW[3] = w; tabH = h }
+            } else {
+                DockTab(Icons.Default.Photo, stringResource(R.string.gallery_tab_photos), selectedTab == 0, { onTabSelected(0) }) { x, w, h -> tabX[0] = x; tabW[0] = w; tabH = h }
+                DockTab(Icons.Default.Collections, stringResource(R.string.gallery_tab_albums), selectedTab == 1, { onTabSelected(1) }) { x, w, h -> tabX[1] = x; tabW[1] = w; tabH = h }
+                if (searchTab) {
+                    DockTab(Icons.Default.Search, stringResource(R.string.search_title), selectedTab == 2, { onTabSelected(2) }) { x, w, h -> tabX[2] = x; tabW[2] = w; tabH = h }
+                }
             }
             }
         }
@@ -1576,6 +1588,7 @@ private fun DockTab(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    compact: Boolean = false,
     onBounds: (x: Float, width: Float, height: Float) -> Unit,
 ) {
     // Compact padding + maxLines/softWrap=false so the labels never wrap onto two lines
@@ -1591,9 +1604,9 @@ private fun DockTab(
             }
             .clip(RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = if (compact) 10.dp else 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
     ) {
         Icon(
             icon,

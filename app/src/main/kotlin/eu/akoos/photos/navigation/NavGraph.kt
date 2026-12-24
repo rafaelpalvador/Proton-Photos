@@ -545,6 +545,8 @@ fun NavGraph(
     var mapPinPhotos by remember { mutableStateOf<List<LocatedItem>>(emptyList()) }
     // Photos the in-app picker returned to add to the open collage.
     var collagePicked by remember { mutableStateOf<List<GalleryItem>?>(null) }
+    // Create tab: picker first, then the collage opens with the picked photos.
+    var collageCreatePending by remember { mutableStateOf(false) }
     // The labels the photo picker opened from the Labels settings adds the picked photos to.
     var labelPickerTargets by remember { mutableStateOf<List<String>>(emptyList()) }
     // The source manager's confirmed selection returned to the open video editor. Null (the initial and
@@ -1018,6 +1020,10 @@ fun NavGraph(
                         onCreateCollage = { selection ->
                             collageItems = selection
                             navController.navigate(Screen.Collage.route)
+                        },
+                        onOpenCollageCreate = {
+                            collageCreatePending = true
+                            navController.navigate(Screen.CollagePhotoPicker.route)
                         },
                         onCreateGif = navigateToGifMakerForItem,
                         onStartNewFolderPick = { name ->
@@ -1635,8 +1641,15 @@ fun NavGraph(
             AlbumPhotoPickerScreen(
                 onBack = { navController.popBackStack() },
                 onPick = { picked ->
-                    collagePicked = picked
-                    navController.popBackStack()
+                    if (collageCreatePending) {
+                        collageCreatePending = false
+                        collageItems = picked
+                        navController.popBackStack()
+                        if (picked.isNotEmpty()) navController.navigate(Screen.Collage.route)
+                    } else {
+                        collagePicked = picked
+                        navController.popBackStack()
+                    }
                 },
             )
         }

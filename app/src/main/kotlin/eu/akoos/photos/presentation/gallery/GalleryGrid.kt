@@ -474,7 +474,6 @@ internal fun PhotoGrid(
     val returnLeadingSlots =
         (if (permissionState == PermissionState.Denied ||
                 permissionState == PermissionState.PermanentlyDenied) 1 else 0) +
-        (if (showOnThisDay && onThisDayByYear.isNotEmpty()) 1 else 0) +
         (if (designData != null && !isSelectionMode) 1 else 0)
     val returnGroups = remember(grouped) { grouped.map { (_, groupItems) -> groupItems } }
     val returnHasHeaders = effectiveGrouping != TimelineGrouping.None
@@ -603,16 +602,6 @@ internal fun PhotoGrid(
             }
         }
 
-        if (showOnThisDay && onThisDayByYear.isNotEmpty()) {
-            item(span = { GridItemSpan(columnCount) }, key = "on_this_day", contentType = "header") {
-                Box(modifier = Modifier.padding(horizontal = if (seamless) 20.dp else 0.dp)) {
-                    OnThisDayCarousel(
-                        yearGroups = onThisDayByYear,
-                        onPhotoClick = onMemoryClick,
-                    )
-                }
-            }
-        }
 
         for ((index, group) in grouped.withIndex()) {
             val (month, monthItems) = group
@@ -852,17 +841,6 @@ private fun MosaicPhotoGrid(
                             onPhotoClick = onPhotoClick,
                             onPersonSelected = onDesignPersonSelected,
                             onPlaceClick = onDesignPlaceClick,
-                        )
-                    }
-                }
-            }
-
-            if (showOnThisDay && onThisDayByYear.isNotEmpty()) {
-                item(span = StaggeredGridItemSpan.FullLine, key = "on_this_day", contentType = "header") {
-                    Box(modifier = Modifier.padding(horizontal = if (seamless) 20.dp else 0.dp)) {
-                        OnThisDayCarousel(
-                            yearGroups = onThisDayByYear,
-                            onPhotoClick = onMemoryClick,
                         )
                     }
                 }

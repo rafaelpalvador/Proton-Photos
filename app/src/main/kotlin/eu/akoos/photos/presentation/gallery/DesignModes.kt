@@ -52,6 +52,12 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState as rememberScrollState2
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -188,10 +194,9 @@ internal data class DesignHeaderData(
 )
 
 /**
- * The design header above the timeline grid: search pill, vault cards, photo of
- * the day, people bubbles, places strip, heat calendar and the frame-mode card.
- * Each piece renders only while its switch is on and its data exists, so an
- * empty library never shows empty placeholders.
+ * Photos tab header, reorganised 24/12/2026: search pill plus ONE thin vault
+ * line. The emotional sections moved to the For you tab so the timeline stays
+ * clean and photos are never pushed half a screen down.
  */
 @Composable
 internal fun DesignHeader(
@@ -204,9 +209,7 @@ internal fun DesignHeader(
     onPlaceClick: (latitude: Double, longitude: Double) -> Unit,
 ) {
     val colors = AppColors.current
-    var frameOpen by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp)) {
-        // Search pill, glass over the aurora.
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -214,100 +217,184 @@ internal fun DesignHeader(
                 .background(colors.cardBg.copy(alpha = 0.72f))
                 .border(0.5.dp, colors.cardBorder, RoundedCornerShape(999.dp))
                 .clickable(onClick = onSearchClick)
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(Icons.Default.Search, contentDescription = null, tint = colors.fgMute, modifier = Modifier.size(20.dp))
-            Text(stringResource(R.string.design_search_hint), color = colors.fgMute, fontSize = 15.sp)
+            Icon(Icons.Default.Search, contentDescription = null, tint = colors.fgMute, modifier = Modifier.size(19.dp))
+            Text(stringResource(R.string.design_search_hint), color = colors.fgMute, fontSize = 14.5.sp, maxLines = 1)
         }
-
         if (prefs.vaultHeader) {
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                VaultCard(
-                    icon = Icons.Default.Lock,
-                    title = stringResource(R.string.design_encrypted),
-                    subtitle = stringResource(R.string.design_items_count, data.items.size),
-                    breathe = prefs.vaultBreathe && data.isSyncing,
-                    modifier = Modifier.weight(1f),
+            Spacer(Modifier.height(10.dp))
+            val breathe = prefs.vaultBreathe && data.isSyncing
+            val scale = if (breathe) {
+                val transition = rememberInfiniteTransition(label = "vaultBreathe")
+                val s by transition.animateFloat(
+                    initialValue = 1f, targetValue = 1.18f,
+                    animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+                    label = "vaultScale",
                 )
-                VaultCard(
-                    icon = Icons.Default.CloudDone,
-                    title = stringResource(
-                        if (data.isSyncing) R.string.design_backup_active else R.string.design_backup_done,
-                    ),
-                    subtitle = if (data.pendingUploads > 0) {
-                        stringResource(R.string.design_backup_pending, data.pendingUploads)
-                    } else {
-                        stringResource(R.string.design_items_count, data.items.size)
-                    },
-                    breathe = false,
-                    modifier = Modifier.weight(1f),
-                )
-                VaultCard(
-                    icon = Icons.Default.VisibilityOff,
-                    title = stringResource(R.string.design_hidden),
-                    subtitle = stringResource(R.string.design_items_count, data.hiddenCount),
-                    breathe = false,
-                    modifier = Modifier.weight(1f).clickable(onClick = onHiddenClick),
-                )
-            }
-        }
-
-        if (prefs.photoOfDay) PhotoOfDay(data, onPhotoClick)
-        if (prefs.peopleBubbles && data.people.isNotEmpty()) {
-            SectionTitle(stringResource(R.string.design_people_title))
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                data.people.take(24).forEach { person ->
-                    PersonTile(
-                        person = person,
-                        selected = data.selectedPersonId == person.personId,
-                        onClick = {
-                            onPersonSelected(
-                                if (data.selectedPersonId == person.personId) null else person.personId,
-                            )
-                        },
-                    )
-                }
-            }
-        }
-        if (prefs.placesStrip) PlacesStrip(onPlaceClick)
-        if (prefs.heatCalendar) HeatCalendar(data.items)
-        if (prefs.frameMode) {
-            Spacer(Modifier.height(16.dp))
+                s
+            } else 1f
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(
-                        Brush.linearGradient(listOf(colors.accent, colors.accent2)),
-                    )
-                    .clickable { frameOpen = true }
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(colors.cardBg.copy(alpha = 0.55f))
+                    .border(0.5.dp, colors.cardBorder, RoundedCornerShape(999.dp))
+                    .clickable(onClick = onHiddenClick)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = Color.White)
-                Column {
+                Icon(
+                    Icons.Default.Lock, contentDescription = null,
+                    tint = if (breathe) Color(0xFF30D158) else colors.accent,
+                    modifier = Modifier.size(16.dp).scale(scale),
+                )
+                Text(
+                    stringResource(R.string.design_encrypted),
+                    color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                )
+                Text(
+                    text = stringResource(R.string.design_items_count, data.items.size) + " · " +
+                        if (data.isSyncing) stringResource(R.string.design_backup_active)
+                        else if (data.pendingUploads > 0) stringResource(R.string.design_backup_pending, data.pendingUploads)
+                        else stringResource(R.string.design_backup_done),
+                    color = colors.fgMute, fontSize = 12.5.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * For you tab: photo of the day, memories (slot from the caller, the existing
+ * On this day carousel), people bubbles, places and the year in photos.
+ * Every section still honours its Design switch.
+ */
+@Composable
+internal fun ForYouContent(
+    prefs: DesignPrefs,
+    data: DesignHeaderData,
+    topPadding: androidx.compose.ui.unit.Dp,
+    memories: @Composable () -> Unit,
+    onPhotoClick: (items: List<GalleryItem>, index: Int) -> Unit,
+    onPersonSelected: (Long?) -> Unit,
+    onPlaceClick: (latitude: Double, longitude: Double) -> Unit,
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (prefs.aurora) AuroraBackground(modifier = Modifier.fillMaxSize())
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState2())
+                .padding(start = 20.dp, end = 20.dp, top = topPadding + 8.dp, bottom = 120.dp),
+        ) {
+            if (prefs.photoOfDay) PhotoOfDay(data, onPhotoClick)
+            memories()
+            if (prefs.peopleBubbles && data.people.isNotEmpty()) {
+                SectionTitle(stringResource(R.string.design_people_title))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    data.people.take(24).forEach { person ->
+                        PersonTile(
+                            person = person,
+                            selected = data.selectedPersonId == person.personId,
+                            onClick = {
+                                onPersonSelected(
+                                    if (data.selectedPersonId == person.personId) null else person.personId,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            if (prefs.placesStrip) PlacesStrip(onPlaceClick)
+            if (prefs.heatCalendar) HeatCalendar(data.items)
+        }
+    }
+}
+
+internal data class CreateTool(
+    val icon: ImageVector,
+    val titleRes: Int,
+    val descRes: Int,
+    val onClick: () -> Unit,
+)
+
+/** Create tab: real tools only, each opening an existing screen or flow. */
+@Composable
+internal fun CreateContent(
+    prefs: DesignPrefs,
+    data: DesignHeaderData,
+    topPadding: androidx.compose.ui.unit.Dp,
+    tools: List<CreateTool>,
+) {
+    val colors = AppColors.current
+    var frameOpen by remember { mutableStateOf(false) }
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (prefs.aurora) AuroraBackground(modifier = Modifier.fillMaxSize())
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = topPadding + 12.dp, bottom = 120.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            items(tools) { tool ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(colors.cardBg.copy(alpha = 0.72f))
+                        .border(0.5.dp, colors.cardBorder, RoundedCornerShape(24.dp))
+                        .clickable(onClick = tool.onClick)
+                        .padding(16.dp),
+                ) {
+                    Icon(tool.icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.height(10.dp))
                     Text(
-                        stringResource(R.string.design_frame_title),
-                        color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        stringResource(tool.titleRes), color = colors.fgPrimary,
+                        fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                     )
+                    Spacer(Modifier.height(3.dp))
                     Text(
-                        stringResource(R.string.design_frame_desc),
-                        color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp,
+                        stringResource(tool.descRes), color = colors.fgMute,
+                        fontSize = 12.sp, lineHeight = 16.sp,
                     )
+                }
+            }
+            if (prefs.frameMode) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Brush.linearGradient(listOf(colors.accent, colors.accent2)))
+                            .clickable { frameOpen = true }
+                            .padding(16.dp),
+                    ) {
+                        Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            stringResource(R.string.design_frame_title), color = Color.White,
+                            fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            stringResource(R.string.design_frame_desc),
+                            color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, lineHeight = 16.sp,
+                        )
+                    }
                 }
             }
         }
     }
-    if (frameOpen) {
-        FrameModeDialog(data = data, onDismiss = { frameOpen = false })
-    }
+    if (frameOpen) FrameModeDialog(data = data, onDismiss = { frameOpen = false })
 }
 
 @Composable
@@ -323,51 +410,6 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun VaultCard(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    breathe: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val colors = AppColors.current
-    // Breathing vault: the lock pulses while a backup runs.
-    val scale = if (breathe) {
-        val transition = rememberInfiniteTransition(label = "vaultBreathe")
-        val s by transition.animateFloat(
-            initialValue = 1f,
-            targetValue = 1.18f,
-            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-            label = "vaultScale",
-        )
-        s
-    } else {
-        1f
-    }
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
-            .background(colors.cardBg.copy(alpha = 0.72f))
-            .border(0.5.dp, colors.cardBorder, RoundedCornerShape(22.dp))
-            .padding(horizontal = 10.dp, vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = if (breathe) Color(0xFF30D158) else colors.accent,
-            modifier = Modifier.size(22.dp).scale(scale),
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            title, color = colors.fgPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-        Text(subtitle, color = colors.fgMute, fontSize = 11.sp, maxLines = 1)
-    }
-}
-
-@Composable
 private fun PhotoOfDay(
     data: DesignHeaderData,
     onPhotoClick: (items: List<GalleryItem>, index: Int) -> Unit,
@@ -375,9 +417,18 @@ private fun PhotoOfDay(
     val colors = AppColors.current
     // Deterministic per calendar day, favourites first, so it changes daily and
     // never reshuffles on recomposition.
-    val pick = remember(data.items, data.favoriteIds) {
-        val favourites = data.items.filter { isItemFavorite(it, data.favoriteIds) }
-        val pool = favourites.ifEmpty { data.items }
+    val pick = remember(data.items, data.favoriteIds, data.thumbnailUrls.value) {
+        // Only items with a loadable image: a cloud row whose thumbnail has not
+        // decrypted yet rendered as a giant black block with just the date.
+        fun loadable(item: GalleryItem): Boolean {
+            val cloudId = (item as? GalleryItem.CloudOnly)?.cloud?.linkId
+                ?: (item as? GalleryItem.Synced)?.cloud?.linkId
+            return photoCellInputsFor(
+                item, cloudThumbnailUrl = cloudId?.let { data.thumbnailUrls.value[it] },
+            ).imageData != null
+        }
+        val favourites = data.items.filter { isItemFavorite(it, data.favoriteIds) && loadable(it) }
+        val pool = favourites.ifEmpty { data.items.filter { loadable(it) } }
         if (pool.isEmpty()) {
             null
         } else {
@@ -397,7 +448,7 @@ private fun PhotoOfDay(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(1.9f)
+            .aspectRatio(1.55f)
             .clip(RoundedCornerShape(26.dp))
             .background(colors.cardBg)
             .clickable {
@@ -442,8 +493,7 @@ private fun PlacesStrip(onPlaceClick: (latitude: Double, longitude: Double) -> U
         places.cities.take(16).forEach { city ->
             Column(
                 modifier = Modifier
-                    .width(156.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .width(150.dp)
                     .clickable { onPlaceClick(city.latitude, city.longitude) },
             ) {
                 Box(
@@ -469,12 +519,14 @@ private fun PlacesStrip(onPlaceClick: (latitude: Double, longitude: Double) -> U
                 Spacer(Modifier.height(7.dp))
                 Text(
                     city.city, color = colors.fgPrimary, fontSize = 14.sp,
+                    modifier = Modifier.padding(start = 2.dp),
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     "${city.countryName} · ${stringResource(R.string.design_items_count, city.count)}",
                     color = colors.fgMute, fontSize = 12.sp, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 2.dp),
                 )
             }
         }
@@ -484,48 +536,63 @@ private fun PlacesStrip(onPlaceClick: (latitude: Double, longitude: Double) -> U
 @Composable
 private fun HeatCalendar(items: List<GalleryItem>) {
     val colors = AppColors.current
-    // Counts per day for the last 53 weeks, computed once per item list.
-    val weeks = remember(items) {
-        val dayMs = 86_400_000L
-        val today = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val counts = HashMap<Long, Int>()
+    // Current calendar year: 12 month columns x 4 week rows, so the start
+    // (jan), the end (dec) and the intensity scale are readable at a glance.
+    val grid = remember(items) {
+        val year = Calendar.getInstance().get(Calendar.YEAR)
+        val counts = Array(12) { IntArray(4) }
         items.forEach { item ->
-            val day = (item.captureTimeMs / dayMs) * dayMs
-            counts[day] = (counts[day] ?: 0) + 1
+            val cal = Calendar.getInstance().apply { timeInMillis = item.captureTimeMs }
+            if (cal.get(Calendar.YEAR) == year) {
+                val week = ((cal.get(Calendar.DAY_OF_MONTH) - 1) / 7).coerceAtMost(3)
+                counts[cal.get(Calendar.MONTH)][week]++
+            }
         }
-        val start = today - 52 * 7 * dayMs
-        (0 until 53).map { week ->
-            (0 until 7).map { dow -> counts[start + (week * 7 + dow) * dayMs] ?: 0 }
+        counts
+    }
+    if (grid.all { month -> month.all { it == 0 } }) return
+    val max = grid.maxOf { month -> month.max() }.coerceAtLeast(1)
+    val monthLabels = remember {
+        val fmt = SimpleDateFormat("MMM", Locale.getDefault())
+        (0 until 12).map { month ->
+            fmt.format(Calendar.getInstance().apply { set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, 1) }.time)
+                .trimEnd('.').take(3)
         }
     }
-    if (weeks.all { week -> week.all { it == 0 } }) return
-    val max = weeks.maxOf { week -> week.max() }.coerceAtLeast(1)
     SectionTitle(stringResource(R.string.design_heat_title))
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        weeks.forEach { week ->
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                week.forEach { count ->
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+        grid.forEachIndexed { month, weeks ->
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                weeks.forEach { count ->
                     Box(
                         modifier = Modifier
-                            .size(10.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(5.dp))
                             .background(
-                                if (count == 0) {
-                                    colors.cardBg
-                                } else {
-                                    colors.accent.copy(alpha = 0.25f + 0.75f * count / max)
-                                },
+                                if (count == 0) colors.cardBg
+                                else colors.accent.copy(alpha = 0.25f + 0.75f * count / max),
                             ),
                     )
                 }
+                Text(monthLabels[month], color = colors.fgMute, fontSize = 10.sp, maxLines = 1)
             }
         }
+    }
+    Spacer(Modifier.height(8.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(stringResource(R.string.design_heat_less), color = colors.fgMute, fontSize = 11.sp)
+        listOf(0.12f, 0.4f, 0.7f, 1f).forEach { alpha ->
+            Box(
+                modifier = Modifier.size(11.dp).clip(RoundedCornerShape(3.dp))
+                    .background(colors.accent.copy(alpha = alpha)),
+            )
+        }
+        Text(stringResource(R.string.design_heat_more), color = colors.fgMute, fontSize = 11.sp)
     }
 }
 
