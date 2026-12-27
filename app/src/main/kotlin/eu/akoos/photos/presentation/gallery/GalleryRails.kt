@@ -29,6 +29,8 @@ import androidx.datastore.preferences.core.edit
 import eu.akoos.photos.presentation.common.pillSurface
 import eu.akoos.photos.presentation.common.LocalLiquidGlass
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -99,6 +101,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.AnimatedContent
@@ -109,6 +112,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -1409,23 +1413,71 @@ internal fun BottomDock(
     mainTabs: Boolean = false,
 ) {
     val density = LocalDensity.current
-    // Each tab's measured left offset + size (labels differ in width), so the single highlight can slide
-    // to the selected one instead of the fill just snapping between tabs.
+    val liquid = LocalLiquidGlass.current
+    val scope = rememberCoroutineScope()
+    // Each tab's measured left offset + size (labels differ in width), so the settled
+    // highlight and the liquid lens can sit exactly over a tab.
     val tabX = remember { mutableStateListOf(0f, 0f, 0f, 0f) }
     val tabW = remember { mutableStateListOf(0f, 0f, 0f, 0f) }
     val lastTab = if (mainTabs) 3 else if (searchTab) 2 else 1
     var tabH by remember { mutableFloatStateOf(0f) }
     val selectedTab = position.roundToInt().coerceIn(0, lastTab)
-    // Drive the highlight off the pager's LIVE fractional position, interpolating between the two tabs it
-    // sits over, so it tracks a swiping finger the whole way (and a tap, which the pager animates) rather
-    // than only sliding once the page has settled.
     val lower = position.toInt().coerceIn(0, lastTab)
     val upper = (lower + 1).coerceAtMost(lastTab)
     val frac = (position - lower).coerceIn(0f, 1f)
     val hlX = lerp(tabX[lower], tabX[upper], frac)
     val hlW = lerp(tabW[lower], tabW[upper], frac)
+    val rowW = if (tabW[lastTab] > 0f) tabX[lastTab] + tabW[lastTab] else 0f
+    fun centre(i: Int) = tabX[i] + tabW[i] / 2f
+    fun nearest(x: Float) = (0..lastTab).minByOrNull { kotlin.math.abs(centre(it) - x) } ?: 0
+
+    // Liquid-glass lens (Marginália effect, 27/12/2026): settled, there is NO bubble,
+    // only a slightly darker fill behind the active tab with the existing purple
+    // highlight on its icon/label. Touching or dragging raises a transparent lens
+    // that follows the finger, magnifying the tabs inside it; releasing springs it
+    // onto the nearest tab while it shrinks, darkens and disappears.
+    var lensActive by remember { mutableStateOf(false) }
+    var lensVisible by remember { mutableStateOf(false) }
+    val lensCentre = remember { Animatable(0f) }
+    var settleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val onTabSelectedNow by rememberUpdatedState(onTabSelected)
+    val lensAlpha by animateFloatAsState(
+        if (lensActive) 1f else 0f,
+        animationSpec = tween(if (lensActive) 120 else 300),
+        label = "lensAlpha",
+    )
+    val lensScale by animateFloatAsState(
+        if (lensActive) 1f else 0.80f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 320f),
+        label = "lensScale",
+    )
+    // Lens about 1.5x the destination width, taller than the bar but proportional,
+    // so neighbours stay visible at the rim (Rafa: no giant lens).
+    val lensTargetW = if (tabW[selectedTab] > 0f) tabW[nearest(lensCentre.value)] * 1.5f else 0f
+    val lensW by animateFloatAsState(lensTargetW, spring(dampingRatio = 0.8f, stiffness = 500f), label = "lensW")
+    val lensH = tabH + with(density) { 18.dp.toPx() }
+
+    val tabs: List<Pair<ImageVector, String>> = if (mainTabs) {
+        listOf(
+            Icons.Default.Photo to stringResource(R.string.gallery_tab_photos),
+            Icons.Default.AutoAwesome to stringResource(R.string.gallery_tab_for_you),
+            Icons.Default.Collections to stringResource(R.string.gallery_tab_albums),
+            Icons.Default.AddCircle to stringResource(R.string.gallery_tab_create),
+        )
+    } else if (searchTab) {
+        listOf(
+            Icons.Default.Photo to stringResource(R.string.gallery_tab_photos),
+            Icons.Default.Collections to stringResource(R.string.gallery_tab_albums),
+            Icons.Default.Search to stringResource(R.string.search_title),
+        )
+    } else {
+        listOf(
+            Icons.Default.Photo to stringResource(R.string.gallery_tab_photos),
+            Icons.Default.Collections to stringResource(R.string.gallery_tab_albums),
+        )
+    }
+
     Row(
-        // A snackbar sits above the dock rather than on its tabs.
         modifier = Modifier.snackbarObstacle(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1433,79 +1485,166 @@ internal fun BottomDock(
         Box(
             modifier = Modifier
                 .pillSurface(PillBgOpaque, pillShape, border = PillBorder)
-                // Drag the bubble across the tabs: crossing a tab centre selects it,
-                // so the finger carries the lens the way the Marginália bar does.
-                // Taps still land on the tabs themselves.
-                .pointerInput(lastTab) {
-                    var dragX = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { offset -> dragX = offset.x },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            dragX += dragAmount
-                            val tab = (0..lastTab).minByOrNull { i ->
-                                kotlin.math.abs((tabX[i] + tabW[i] / 2f) - dragX)
-                            } ?: 0
-                            if (tab != selectedTab) onTabSelected(tab)
-                        },
-                    )
+                // Observe touches in the Initial pass so the lens rises the moment a
+                // finger lands (no click or drag threshold first) while tab taps and
+                // the pager keep working underneath. Nothing is consumed here.
+                .pointerInput(lastTab, liquid) {
+                    if (!liquid) return@pointerInput
+                    val padPx = 4.dp.toPx()
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull() ?: continue
+                            val x = change.position.x - padPx
+                            when (event.type) {
+                                PointerEventType.Press -> {
+                                    settleJob?.cancel()
+                                    lensVisible = true
+                                    lensActive = true
+                                    scope.launch { lensCentre.snapTo(x) }
+                                }
+                                PointerEventType.Move -> {
+                                    if (lensActive && change.pressed) {
+                                        scope.launch { lensCentre.snapTo(x) }
+                                    }
+                                }
+                                PointerEventType.Release -> {
+                                    if (lensActive) {
+                                        lensActive = false
+                                        val target = nearest(x)
+                                        onTabSelectedNow(target)
+                                        settleJob = scope.launch {
+                                            // Elastic settle: spring onto the tab while
+                                            // alpha/scale shrink it away (darkening as
+                                            // the glass fill fades over the settled fill).
+                                            lensCentre.animateTo(
+                                                centre(target),
+                                                spring(dampingRatio = 0.58f, stiffness = 300f),
+                                            )
+                                            lensVisible = false
+                                        }
+                                    }
+                                }
+                                else -> Unit
+                            }
+                        }
+                    }
                 }
                 .padding(4.dp),
         ) {
-            // The sliding fill, drawn behind the tab row and animated to the active tab's bounds.
+            // Settled highlight: no bubble. Liquid on = slightly darker fill, the
+            // purple lives on the active icon/label. Liquid off = the plain purple
+            // tint from before.
             if (hlW > 0f && tabH > 0f) {
-                // Liquid-glass bubble (Marginália style): a glass lens with a bright
-                // rim that stretches a little while it travels between tabs, so the
-                // slide feels elastic instead of mechanical. Plain tint when the
-                // liquid-glass switch is off.
-                val liquid = LocalLiquidGlass.current
-                val stretch = if (liquid) 1f + 0.30f * kotlin.math.sin(frac * Math.PI).toFloat() else 1f
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset((hlX - hlW * (stretch - 1f) / 2f).roundToInt(), 0) }
+                        .offset { IntOffset(hlX.roundToInt(), 0) }
                         .size(
-                            width = with(density) { (hlW * stretch).toDp() },
+                            width = with(density) { hlW.toDp() },
                             height = with(density) { tabH.toDp() },
                         )
-                        .then(
-                            if (liquid) {
-                                Modifier
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(
-                                                Color.White.copy(alpha = 0.34f),
-                                                Accent.copy(alpha = 0.30f),
-                                                Color.White.copy(alpha = 0.12f),
-                                            ),
-                                        ),
-                                        RoundedCornerShape(999.dp),
-                                    )
-                                    .border(
-                                        0.75.dp,
-                                        Color.White.copy(alpha = 0.45f),
-                                        RoundedCornerShape(999.dp),
-                                    )
-                            } else {
-                                Modifier.background(Accent.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
-                            },
+                        .background(
+                            if (liquid) Color.Black.copy(alpha = 0.22f)
+                            else Accent.copy(alpha = 0.18f),
+                            RoundedCornerShape(999.dp),
                         ),
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (mainTabs) {
-                // Four destinations sized for a 360dp phone: compact padding in
-                // DockTab keeps every label whole, nothing clipped at the edges.
-                DockTab(Icons.Default.Photo, stringResource(R.string.gallery_tab_photos), selectedTab == 0, { onTabSelected(0) }, compact = true) { x, w, h -> tabX[0] = x; tabW[0] = w; tabH = h }
-                DockTab(Icons.Default.AutoAwesome, stringResource(R.string.gallery_tab_for_you), selectedTab == 1, { onTabSelected(1) }, compact = true) { x, w, h -> tabX[1] = x; tabW[1] = w; tabH = h }
-                DockTab(Icons.Default.Collections, stringResource(R.string.gallery_tab_albums), selectedTab == 2, { onTabSelected(2) }, compact = true) { x, w, h -> tabX[2] = x; tabW[2] = w; tabH = h }
-                DockTab(Icons.Default.AddCircle, stringResource(R.string.gallery_tab_create), selectedTab == 3, { onTabSelected(3) }, compact = true) { x, w, h -> tabX[3] = x; tabW[3] = w; tabH = h }
-            } else {
-                DockTab(Icons.Default.Photo, stringResource(R.string.gallery_tab_photos), selectedTab == 0, { onTabSelected(0) }) { x, w, h -> tabX[0] = x; tabW[0] = w; tabH = h }
-                DockTab(Icons.Default.Collections, stringResource(R.string.gallery_tab_albums), selectedTab == 1, { onTabSelected(1) }) { x, w, h -> tabX[1] = x; tabW[1] = w; tabH = h }
-                if (searchTab) {
-                    DockTab(Icons.Default.Search, stringResource(R.string.search_title), selectedTab == 2, { onTabSelected(2) }) { x, w, h -> tabX[2] = x; tabW[2] = w; tabH = h }
+                tabs.forEachIndexed { i, (icon, label) ->
+                    DockTab(
+                        icon, label, selectedTab == i, { onTabSelected(i) },
+                        compact = mainTabs,
+                    ) { x, w, h -> tabX[i] = x; tabW[i] = w; tabH = h }
                 }
             }
+            // The lens itself: a transparent magnifying copy of the tab row, clipped
+            // to a pill taller than the bar. Content under the finger is scaled up
+            // (approximation of refraction), tabs whose centre falls inside the
+            // lens light up purple, so holding between two options highlights both.
+            if (liquid && lensVisible && lensW > 0f && tabH > 0f && rowW > 0f) {
+                val lensLeft = (lensCentre.value - lensW / 2f)
+                    .coerceIn(-with(density) { 6.dp.toPx() }, rowW - lensW + with(density) { 6.dp.toPx() })
+                Box(
+                    modifier = Modifier
+                        .zIndex(2f)
+                        .offset {
+                            IntOffset(
+                                lensLeft.roundToInt(),
+                                (-(lensH - tabH) / 2f).roundToInt(),
+                            )
+                        }
+                        .size(
+                            width = with(density) { lensW.toDp() },
+                            height = with(density) { lensH.toDp() },
+                        )
+                        .graphicsLayer {
+                            alpha = lensAlpha
+                            scaleX = lensScale
+                            scaleY = lensScale
+                            shadowElevation = 18f
+                            shape = RoundedCornerShape(999.dp)
+                        }
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White.copy(alpha = 0.07f))
+                        .drawBehind {
+                            // Chromatic fringe concentrated on the rim: cyan and
+                            // magenta strokes nudged apart under a bright glass edge.
+                            val r = CornerRadius(size.height / 2f, size.height / 2f)
+                            drawRoundRect(
+                                Color(0xFF7DE8FF).copy(alpha = 0.35f),
+                                topLeft = Offset(-1.5f, 0f),
+                                size = size,
+                                cornerRadius = r,
+                                style = Stroke(width = 1.6f),
+                            )
+                            drawRoundRect(
+                                Color(0xFFFF7DE0).copy(alpha = 0.30f),
+                                topLeft = Offset(1.5f, 0f),
+                                size = size,
+                                cornerRadius = r,
+                                style = Stroke(width = 1.6f),
+                            )
+                            drawRoundRect(
+                                Color.White.copy(alpha = 0.55f),
+                                size = size,
+                                cornerRadius = r,
+                                style = Stroke(width = 1.4f),
+                            )
+                        },
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier
+                            .offset {
+                                IntOffset(
+                                    (-lensLeft).roundToInt(),
+                                    ((lensH - tabH) / 2f).roundToInt(),
+                                )
+                            }
+                            .width(with(density) { rowW.toDp() })
+                            .graphicsLayer {
+                                // Magnify around the finger point: what is under the
+                                // lens centre grows, the rim distorts most.
+                                scaleX = 1.24f
+                                scaleY = 1.14f
+                                transformOrigin = TransformOrigin(
+                                    if (rowW > 0f) (lensCentre.value / rowW).coerceIn(0f, 1f) else 0.5f,
+                                    0.5f,
+                                )
+                            },
+                    ) {
+                        tabs.forEachIndexed { i, (icon, label) ->
+                            val insideLens =
+                                kotlin.math.abs(centre(i) - lensCentre.value) < lensW / 2f
+                            DockTab(
+                                icon, label, insideLens || selectedTab == i,
+                                { onTabSelected(i) },
+                                compact = mainTabs,
+                            ) { _, _, _ -> }
+                        }
+                    }
+                }
             }
         }
     }
