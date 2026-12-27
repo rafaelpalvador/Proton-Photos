@@ -34,6 +34,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import eu.akoos.photos.data.preferences.SettingsKeys
 import eu.akoos.photos.data.preferences.settingsDataStore
@@ -1441,21 +1442,38 @@ internal fun BottomDock(
     val lensCentre = remember { Animatable(0f) }
     var settleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val onTabSelectedNow by rememberUpdatedState(onTabSelected)
+    // pointerInput below is keyed only on lastTab/liquid, so read live values
+    // through updated state instead of capturing stale composition values.
+    val selectedTabNow by rememberUpdatedState(selectedTab)
+    val tabHNow by rememberUpdatedState(tabH)
+    // Gentle entry/exit (rafa.15 refinement): the old 0.80 scale with a bouncy
+    // spring popped on every touch. Now the lens fades in over 90ms from 0.94
+    // with a well-damped spring (no overshoot) and leaves over 200ms.
     val lensAlpha by animateFloatAsState(
         if (lensActive) 1f else 0f,
-        animationSpec = tween(if (lensActive) 120 else 300),
+        animationSpec = tween(if (lensActive) 90 else 200),
         label = "lensAlpha",
     )
     val lensScale by animateFloatAsState(
-        if (lensActive) 1f else 0.80f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 320f),
+        if (lensActive) 1f else 0.94f,
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 450f),
         label = "lensScale",
     )
-    // Lens about 1.5x the destination width, taller than the bar but proportional,
-    // so neighbours stay visible at the rim (Rafa: no giant lens).
-    val lensTargetW = if (tabW[selectedTab] > 0f) tabW[nearest(lensCentre.value)] * 1.5f else 0f
-    val lensW by animateFloatAsState(lensTargetW, spring(dampingRatio = 0.8f, stiffness = 500f), label = "lensW")
+    // Lens about 1.5x a destination width, taller than the bar but proportional,
+    // so neighbours stay visible at the rim (Rafa: no giant lens). Width is FIXED
+    // from the average tab width: the old per-tab target made the lens breathe
+    // wider/narrower every time the nearest tab changed mid-drag.
+    val measuredTabs = (0..lastTab).filter { tabW[it] > 0f }
+    val lensW = if (measuredTabs.isEmpty()) 0f
+        else measuredTabs.map { tabW[it] }.average().toFloat() * 1.5f
     val lensH = tabH + with(density) { 18.dp.toPx() }
+    // While the lens is up it IS the marker: fade the settled fill out so the
+    // bar never shows two marks at once, and fade it back as the page settles.
+    val settledAlpha by animateFloatAsState(
+        if (liquid && lensActive) 0f else 1f,
+        animationSpec = tween(140),
+        label = "settledAlpha",
+    )
 
     val tabs: List<Pair<ImageVector, String>> = if (mainTabs) {
         listOf(
@@ -1485,47 +1503,147 @@ internal fun BottomDock(
         Box(
             modifier = Modifier
                 .pillSurface(PillBgOpaque, pillShape, border = PillBorder)
-                // Observe touches in the Initial pass so the lens rises the moment a
-                // finger lands (no click or drag threshold first) while tab taps and
-                // the pager keep working underneath. Nothing is consumed here.
+                // Observe touches in the Initial pass, consuming nothing, so tab
+                // taps and the pager keep working underneath. Refinement
+                // (rafa.15): a quick tap never raises the lens (no flash, the
+                // tab's own click selects); the lens appears once the finger
+                // drags past a small threshold or rests ~140ms, then follows
+                // the finger 1:1. Position is snapped directly in this scope:
+                // launching a coroutine per move event raced and made the lens
+                // lag and jitter behind the finger.
                 .pointerInput(lastTab, liquid) {
                     if (!liquid) return@pointerInput
                     val padPx = 4.dp.toPx()
+                    val slopPx = 10.dp.toPx()
+                    val edgePx = 6.dp.toPx()
+                    fun rowWidth(): Float =
+                        if (tabW[lastTab] > 0f) tabX[lastTab] + tabW[lastTab] else 0f
+                    fun lensWidth(): Float {
+                        val m = (0..lastTab).filter { tabW[it] > 0f }
+                        return if (m.isEmpty()) 0f
+                        else m.map { tabW[it] }.average().toFloat() * 1.5f
+                    }
+                    // Centre clamped so the lens never slides past the bar ends;
+                    // the magnified copy inside uses the same centre, so letters
+                    // stay in register even at the first/last tab.
+                    fun clampedCentre(x: Float): Float {
+                        val rw = rowWidth(); val lw = lensWidth()
+                        if (rw <= 0f || lw <= 0f) return x
+                        val lo = lw / 2f - edgePx
+                        val hi = rw - lw / 2f + edgePx
+                        return if (hi < lo) rw / 2f else x.coerceIn(lo, hi)
+                    }
                     awaitPointerEventScope {
+                        var downId: androidx.compose.ui.input.pointer.PointerId? = null
+                        var downX = 0f
+                        var dragged = false
+                        var holdJob: kotlinx.coroutines.Job? = null
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull() ?: continue
+                            val change = event.changes.firstOrNull {
+                                downId == null || it.id == downId
+                            } ?: continue
                             val x = change.position.x - padPx
                             when (event.type) {
                                 PointerEventType.Press -> {
+                                    if (downId != null) continue
+                                    downId = change.id
+                                    downX = x
+                                    dragged = false
                                     settleJob?.cancel()
-                                    lensVisible = true
-                                    lensActive = true
-                                    scope.launch { lensCentre.snapTo(x) }
+                                    // Resting finger raises the lens; a tap that
+                                    // lifts before this never sees it.
+                                    holdJob = scope.launch {
+                                        delay(140)
+                                        if (downId == change.id && !dragged) {
+                                            lensCentre.snapTo(clampedCentre(x))
+                                            lensVisible = true
+                                            lensActive = true
+                                        }
+                                    }
                                 }
                                 PointerEventType.Move -> {
-                                    if (lensActive && change.pressed) {
-                                        scope.launch { lensCentre.snapTo(x) }
+                                    if (downId == null || !change.pressed) continue
+                                    if (!dragged &&
+                                        kotlin.math.abs(x - downX) > slopPx
+                                    ) {
+                                        dragged = true
+                                        holdJob?.cancel()
+                                        lensCentre.snapTo(clampedCentre(x))
+                                        lensVisible = true
+                                        lensActive = true
+                                    } else if (lensActive) {
+                                        lensCentre.snapTo(clampedCentre(x))
                                     }
                                 }
                                 PointerEventType.Release -> {
-                                    if (lensActive) {
-                                        lensActive = false
-                                        val target = nearest(x)
+                                    if (downId == null) continue
+                                    holdJob?.cancel()
+                                    val wasDragged = dragged
+                                    val wasActive = lensActive
+                                    downId = null
+                                    dragged = false
+                                    if (!wasActive) {
+                                        // Plain tap: the tab click selects, no lens.
+                                        // If a previous lens is still fading out,
+                                        // let the fade finish instead of popping.
+                                        if (lensVisible) {
+                                            settleJob = scope.launch {
+                                                delay(220)
+                                                if (!lensActive) lensVisible = false
+                                            }
+                                        }
+                                        continue
+                                    }
+                                    lensActive = false
+                                    val rw = rowWidth()
+                                    val inside = x >= -padPx && x <= rw + padPx &&
+                                        change.position.y >= -24.dp.toPx() &&
+                                        change.position.y <= tabHNow + 32.dp.toPx()
+                                    // Dragging off the bar cancels instead of
+                                    // selecting the nearest edge tab. A hold
+                                    // without drag lets the tab click select.
+                                    val containing = (0..lastTab).firstOrNull {
+                                        x >= tabX[it] && x <= tabX[it] + tabW[it]
+                                    }
+                                    val target = when {
+                                        !inside -> selectedTabNow
+                                        wasDragged -> nearest(x)
+                                        else -> containing ?: nearest(x)
+                                    }
+                                    if (wasDragged && inside) {
                                         onTabSelectedNow(target)
-                                        settleJob = scope.launch {
-                                            // Elastic settle: spring onto the tab while
-                                            // alpha/scale shrink it away (darkening as
-                                            // the glass fill fades over the settled fill).
-                                            lensCentre.animateTo(
-                                                centre(target),
-                                                spring(dampingRatio = 0.58f, stiffness = 300f),
-                                            )
+                                    }
+                                    settleJob = scope.launch {
+                                        // Well-damped settle onto the tab centre
+                                        // while alpha/scale fade it away; hide
+                                        // only after the fade, so nothing pops.
+                                        lensCentre.animateTo(
+                                            clampedCentre(centre(target)),
+                                            spring(dampingRatio = 0.88f, stiffness = 380f),
+                                        )
+                                        delay(60)
+                                        if (!lensActive) lensVisible = false
+                                    }
+                                }
+                                else -> {
+                                    // Cancelled/interrupted gesture: never leave
+                                    // the lens stuck on screen.
+                                    if (downId != null && !change.pressed) {
+                                        holdJob?.cancel()
+                                        downId = null
+                                        dragged = false
+                                        if (lensActive) {
+                                            lensActive = false
+                                            settleJob = scope.launch {
+                                                delay(220)
+                                                if (!lensActive) lensVisible = false
+                                            }
+                                        } else {
                                             lensVisible = false
                                         }
                                     }
                                 }
-                                else -> Unit
                             }
                         }
                     }
@@ -1544,7 +1662,7 @@ internal fun BottomDock(
                             height = with(density) { tabH.toDp() },
                         )
                         .background(
-                            if (liquid) Color.Black.copy(alpha = 0.22f)
+                            if (liquid) Color.Black.copy(alpha = 0.22f * settledAlpha)
                             else Accent.copy(alpha = 0.18f),
                             RoundedCornerShape(999.dp),
                         ),
@@ -1586,27 +1704,27 @@ internal fun BottomDock(
                             shape = RoundedCornerShape(999.dp)
                         }
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Color.White.copy(alpha = 0.07f))
+                        .background(Color.White.copy(alpha = 0.13f))
                         .drawBehind {
                             // Chromatic fringe concentrated on the rim: cyan and
                             // magenta strokes nudged apart under a bright glass edge.
                             val r = CornerRadius(size.height / 2f, size.height / 2f)
                             drawRoundRect(
-                                Color(0xFF7DE8FF).copy(alpha = 0.35f),
+                                Color(0xFF7DE8FF).copy(alpha = 0.22f),
                                 topLeft = Offset(-1.5f, 0f),
                                 size = size,
                                 cornerRadius = r,
                                 style = Stroke(width = 1.6f),
                             )
                             drawRoundRect(
-                                Color(0xFFFF7DE0).copy(alpha = 0.30f),
+                                Color(0xFFFF7DE0).copy(alpha = 0.18f),
                                 topLeft = Offset(1.5f, 0f),
                                 size = size,
                                 cornerRadius = r,
                                 style = Stroke(width = 1.6f),
                             )
                             drawRoundRect(
-                                Color.White.copy(alpha = 0.55f),
+                                Color.White.copy(alpha = 0.45f),
                                 size = size,
                                 cornerRadius = r,
                                 style = Stroke(width = 1.4f),
@@ -1626,8 +1744,8 @@ internal fun BottomDock(
                             .graphicsLayer {
                                 // Magnify around the finger point: what is under the
                                 // lens centre grows, the rim distorts most.
-                                scaleX = 1.24f
-                                scaleY = 1.14f
+                                scaleX = 1.16f
+                                scaleY = 1.10f
                                 transformOrigin = TransformOrigin(
                                     if (rowW > 0f) (lensCentre.value / rowW).coerceIn(0f, 1f) else 0.5f,
                                     0.5f,
