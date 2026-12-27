@@ -1439,7 +1439,17 @@ internal fun BottomDock(
     // onto the nearest tab while it shrinks, darkens and disappears.
     var lensActive by remember { mutableStateOf(false) }
     var lensVisible by remember { mutableStateOf(false) }
-    val lensCentre = remember { Animatable(0f) }
+    // Centre as animated state: snap() spec while the finger drives it (exact
+    // 1:1 follow, no coroutine per move event), spring spec once released so
+    // it settles onto the tab. Animatable.snapTo cannot be called from the
+    // restricted awaitPointerEventScope, and launching it per move raced.
+    var lensTargetX by remember { mutableFloatStateOf(0f) }
+    val lensCentre by animateFloatAsState(
+        lensTargetX,
+        animationSpec = if (lensActive) snap()
+            else spring(dampingRatio = 0.88f, stiffness = 380f),
+        label = "lensCentre",
+    )
     var settleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val onTabSelectedNow by rememberUpdatedState(onTabSelected)
     // pointerInput below is keyed only on lastTab/liquid, so read live values
@@ -1556,7 +1566,7 @@ internal fun BottomDock(
                                     holdJob = scope.launch {
                                         delay(140)
                                         if (downId == change.id && !dragged) {
-                                            lensCentre.snapTo(clampedCentre(x))
+                                            lensTargetX = clampedCentre(x)
                                             lensVisible = true
                                             lensActive = true
                                         }
@@ -1569,11 +1579,11 @@ internal fun BottomDock(
                                     ) {
                                         dragged = true
                                         holdJob?.cancel()
-                                        lensCentre.snapTo(clampedCentre(x))
+                                        lensTargetX = clampedCentre(x)
                                         lensVisible = true
                                         lensActive = true
                                     } else if (lensActive) {
-                                        lensCentre.snapTo(clampedCentre(x))
+                                        lensTargetX = clampedCentre(x)
                                     }
                                 }
                                 PointerEventType.Release -> {
@@ -1618,11 +1628,8 @@ internal fun BottomDock(
                                         // Well-damped settle onto the tab centre
                                         // while alpha/scale fade it away; hide
                                         // only after the fade, so nothing pops.
-                                        lensCentre.animateTo(
-                                            clampedCentre(centre(target)),
-                                            spring(dampingRatio = 0.88f, stiffness = 380f),
-                                        )
-                                        delay(60)
+                                        lensTargetX = clampedCentre(centre(target))
+                                        delay(340)
                                         if (!lensActive) lensVisible = false
                                     }
                                 }
@@ -1681,7 +1688,7 @@ internal fun BottomDock(
             // (approximation of refraction), tabs whose centre falls inside the
             // lens light up purple, so holding between two options highlights both.
             if (liquid && lensVisible && lensW > 0f && tabH > 0f && rowW > 0f) {
-                val lensLeft = (lensCentre.value - lensW / 2f)
+                val lensLeft = (lensCentre - lensW / 2f)
                     .coerceIn(-with(density) { 6.dp.toPx() }, rowW - lensW + with(density) { 6.dp.toPx() })
                 Box(
                     modifier = Modifier
@@ -1747,14 +1754,14 @@ internal fun BottomDock(
                                 scaleX = 1.16f
                                 scaleY = 1.10f
                                 transformOrigin = TransformOrigin(
-                                    if (rowW > 0f) (lensCentre.value / rowW).coerceIn(0f, 1f) else 0.5f,
+                                    if (rowW > 0f) (lensCentre / rowW).coerceIn(0f, 1f) else 0.5f,
                                     0.5f,
                                 )
                             },
                     ) {
                         tabs.forEachIndexed { i, (icon, label) ->
                             val insideLens =
-                                kotlin.math.abs(centre(i) - lensCentre.value) < lensW / 2f
+                                kotlin.math.abs(centre(i) - lensCentre) < lensW / 2f
                             DockTab(
                                 icon, label, insideLens || selectedTab == i,
                                 { onTabSelected(i) },
